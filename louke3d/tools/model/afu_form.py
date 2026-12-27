@@ -1,5 +1,8 @@
 # 阿福的形體：全部用距離函數雕成。單位：立繪高度＝1，x 向角色左手邊（畫面右），y 向上，z 向前；立繪下緣 y=0，地面 y=-.6
+import body
 from sculpt import *
+body.set_arm((.132,.602,-.012),.232,.205)
+from body import *
 G=lambda x,y,cx,cy,sx,sy:np.exp(-((x-cx)/sx)**2-((y-cy)/sy)**2)
 # ---- 頭 ----
 HEAD=Loft([(.929,.012,.0,-.03),(.918,.04,.034,-.062),(.90,.058,.058,-.087),(.875,.0705,.0745,-.104),(.845,.0765,.0835,-.113),(.815,.078,.0855,-.116),(.79,.0768,.0815,-.113),(.765,.0745,.082,-.104),(.7425,.0685,.0835,-.092),(.725,.060,.0835,-.08),(.708,.0495,.0805,-.07),(.693,.0385,.0785,-.06),(.6785,.026,.071,-.05),(.668,.012,.055,-.04)],n=2.25,zc=-.012)
@@ -19,33 +22,12 @@ def head(p):
     neck=seg(p,(0,.735,-.038),(0,.60,-.03),.0425,.048); sc=np.minimum(seg(p*[1,1,1],(.034,.70,-.035),(.013,.603,.012),.012),seg(p,(-.034,.70,-.035),(-.013,.603,.012),.012)); neck=smin(neck,sc,.016); neck=smin(neck,ell(p,(0,.70,.0),(.012,.01,.014)),.02)
     chest=ell(p,(0,.535,-.012),(.118,.092,.07)); neck=smin(neck,chest,.035); col=np.minimum(seg(p,(.014,.606,.028),(.10,.617,.0),.007),seg(p,(-.014,.606,.028),(-.10,.617,.0),.007)); neck=smin(neck,col,.014)
     return smin(smin(d,neck,.010),_ear(p),.005)
-# ---- 手臂（局部座標：l 沿手臂、s 往拇指側＝前、h 手背側）----
-SH=np.float32([.132,.602,-.012]); AD=norm(np.float32([.70,-.714,0.])); UA,FA=.232,.205; EL=SH+AD*UA; WR=EL+AD*FA; HN=np.float32([.714,.70,0.])
-FING=[('index',.0165,.0455,.0074),('middle',.0055,.0510,.0076),('ring',-.0057,.0465,.0073),('pinky',-.0163,.0375,.0064)]
-def finger_pts(s0,L,spread):
-    P=[np.float32([.0495-abs(s0-.004)*.3,s0,.0015])]; a=-.10
-    for k,b in((.46,-.13),(.30,-.2),(.24,-.16)): d=np.float32([np.cos(a),spread,np.sin(a)]); P.append(P[-1]+d*L*k*1.06); a+=b
-    return P
-FP={n:finger_pts(s,L,s*3.2) for n,s,L,r in FING}; TH=[np.float32(v) for v in((.008,.014,-.003),(.030,.0335,-.008),(.0475,.0415,-.012),(.0625,.0455,-.0155))]
-def hand(p):      # 原點在手腕
-    l,s,h=p[...,0],p[...,1],p[...,2]; w=.0135+.0065*sm(-.005,.035,l)-.002*sm(.04,.056,l); q=np.stack([np.abs(l-.022)-.0225+np.abs(s+.002)**2*14,np.abs(s)-w,np.abs(h)-.0035],-1); palm=np.linalg.norm(np.maximum(q,0),axis=-1)+np.minimum(q.max(-1),0)-.0095
-    palm=smin(palm,ell(p,(.021,.0155,-.008),(.021,.011,.009)),.008); palm=smin(palm,ell(p,(.022,-.0155,-.007),(.022,.009,.008)),.008); fs=None
-    for n,_,L,r in FING:
-        a=FP[n]; f=smin(smin(seg(p,a[0],a[1],r*1.08,r*.98),seg(p,a[1],a[2],r*.98,r*.92),.002),seg(p,a[2],a[3],r*.92,r*.78),.002); f=smin(f,np.linalg.norm(p-a[1]-[0,0,.0008],axis=-1)-r*.985,.002); fs=f if fs is None else np.minimum(fs,f)
-        palm=smin(palm,np.linalg.norm(p-a[0]-np.float32([0,0,.0035]),axis=-1)-.0062,.006)
-    t=smin(smin(seg(p,TH[0],TH[1],.0115,.0092),seg(p,TH[1],TH[2],.0090,.0083),.003),seg(p,TH[2],TH[3],.0084,.0066),.002)
-    return smin(smin(palm,fs,.007),t,.009)
-def forearm(p):   # 原點在手肘
-    q=p*np.float32([1,1,1.12]); d=smin(seg(q,(-.02,0,0),(.07,.002,.0),.030,.0315),seg(q,(.07,.002,0),(.20,0,0),.0315,.0195),.02); d=smin(d,np.linalg.norm(p-np.float32([.192,-.012,.010]),axis=-1)-.0075,.012); return smin(d,hand(p-np.float32([FA,0,0])),.014)
-def to_arm(p,o): q=p-o; return np.stack([q@AD,q[...,2],q@HN],-1)
-def from_arm(q,o): return o+q[...,:1]*AD+q[...,1:2]*np.float32([0,0,1])+q[...,2:]*HN
 # ---- 衣服 ----
 BODY=Loft([(.665,.052,.018,-.075),(.645,.062,.03,-.084),(.62,.088,.045,-.09),(.595,.112,.058,-.093),(.56,.126,.071,-.095),(.51,.1285,.079,-.093),(.45,.1235,.0785,-.084),(.39,.1185,.075,-.077),(.335,.1165,.0725,-.075),(.285,.1165,.0725,-.076),(.24,.128,.081,-.088),(.18,.150,.094,-.102),(.11,.170,.104,-.112),(.045,.186,.112,-.12),(.0,.196,.117,-.125)],n=2.35,zc=-.008)
 def folds_body(p):   # 摺痕：回傳 0..1，越接近 1 是越深的摺
     x,y,z=p[...,0],p[...,1],p[...,2]; a=np.arctan2(x,z+.008); up=ridge(noise(x*17+y*9+3,y*5,z*13))**3*sm(.52,.33,y)*sm(.30,.33,y); dia=ridge(noise(np.abs(x)*9-y*16+7,y*5+x*3,z*6+20))**5*sm(.33,.42,y)*.8*sm(.62,.56,y)
     low=ridge(noise(a*4.6+11,y*2.2+a*.4,5.5))**2.2*sm(.27,.16,y); return np.clip(np.maximum(np.maximum(up,dia),low),0,1)
 HEM=lambda p:.052+.012*(noise(np.arctan2(p[...,0],p[...,2])*5,3.3,1.)-.5)+.02*(ridge(noise(np.arctan2(p[...,0],p[...,2])*9,1.3,1.))>.9)
-def arm_tl(p): q=np.stack([np.abs(p[...,0]),p[...,1],p[...,2]],-1); return to_arm(q,SH)
 def folds_arm(p):
     q=arm_tl(p); l=q[...,0]; a=np.arctan2(q[...,2],q[...,1]); s=np.sign(p[...,0])*3; n1=ridge(noise(l*34+np.sin(a+s)*1.7,np.cos(a)*1.3+s,np.sin(a)*1.3))**3; k=np.exp(-((l-UA)/.055)**2)+.55*np.exp(-((l-.05)/.05)**2)+.75*sm(.25,.30,l); return np.clip(n1*k,0,1)
 CUFF=UA+.085
@@ -96,22 +78,7 @@ BUN=np.float32([.012,.957,-.028])
 def bun(p): q=p-BUN; a=np.arctan2(q[...,1],q[...,0]); f=ridge(noise(q[...,1]*70+q[...,0]*45,q[...,2]*25+a,3.)); return smin(ell(p,BUN,(.041,.030,.038))+.0032*f**2,ell(p,BUN+[.004,-.024,.002],(.026,.014,.026)),.01)
 def cap(p): h=HEAD(p); f=ridge(noise(np.arctan2(p[...,0],p[...,2]+.02)*7,p[...,1]*7,p[...,2]*9)); return smax(h-.017+.003*f**2,-hairline(p),.008)
 
-C0=np.float32([0,.80,-.015])
-def on_head(th,ph,off):   # 方位角/仰角 → 頭皮外 off 處的點
-    th,ph,off=np.broadcast_arrays(*[np.float32(v) for v in(th,ph,off)]); D=np.stack([np.sin(th)*np.cos(ph),np.sin(ph),np.cos(th)*np.cos(ph)],-1); a=np.full(th.shape,.02,np.float32); b=np.full(th.shape,.24,np.float32)
-    for _ in range(18): m=(a+b)/2; g=HEAD(C0+D*m[...,None])<off; a=np.where(g,m,a); b=np.where(g,b,m)
-    return C0+D*a[...,None]
-_th,_ph=np.meshgrid(np.radians(np.arange(-180,180,2.)),np.radians(np.arange(-55,88,1.5)),indexing='ij'); _HP=on_head(_th,_ph,.018)
-def find(X,Y,back=False): m=np.hypot(_HP[...,0]-X,_HP[...,1]-Y)+np.where((np.cos(_th)<-.35)!=back,1,0); i=np.unravel_index(m.argmin(),m.shape); return _th[i],_ph[i]
-def lock(a,b,w,off=(.016,.03,.022),twist=0,n=13,thick=.34):   # 一束頭髮：從 a 到 b 的扁錐
-    t=np.linspace(0,1,n); e=t**.9; dt=(b[0]-a[0]+np.pi)%(2*np.pi)-np.pi; th=a[0]+dt*(e**1.15+twist*np.sin(np.pi*t)); ph=a[1]+(b[1]-a[1])*e; o=off[0]*(1-t)**2+2*off[1]*t*(1-t)+off[2]*t**2; P=on_head(th,ph,o); T=norm(np.gradient(P,axis=0)); U=norm(P-C0); U=norm(U-(U*T).sum(1,keepdims=True)*T); Sd=np.cross(T,U); W=w*np.clip(np.minimum((t+.12)*3.2,1),0,1)*np.sqrt(np.clip(1-t**2.6,0,1))+.0004
-    A=np.radians([180,128,90,52,0,-60,-120]); V=[];uv=[]
-    for i in range(n):
-        for k,q in enumerate(A): V.append(P[i]+Sd[i]*np.cos(q)*W[i]*.5+U[i]*np.sin(q)*W[i]*thick*(1 if q>0 else .4)); uv.append((k/6,t[i]))
-    m=len(A); F=[]
-    for i in range(n-1):
-        for k in range(m): x,y=i*m+k,i*m+(k+1)%m; F+=[(x,y,x+m),(y,y+m,x+m)]
-    return np.float32(V),np.int32(F),np.float32(uv)
+body.set_head(HEAD,(0,.80,-.015)); from body import *; from body import _HP,_th,_ph
 def hair():
     r=np.random.default_rng(3); L=[]; J=lambda s:r.uniform(-s,s); root=find(-.018,.912)
     for X,Y,w,lift in [(-.092,.79,.036,.034),(-.088,.768,.034,.031),(-.070,.765,.030,.028),(-.058,.808,.030,.027),(-.040,.832,.028,.026),(-.016,.842,.024,.026),(.004,.818,.026,.028),(.0215,.799,.024,.029),(.034,.826,.028,.029),(.050,.812,.030,.030),(.070,.79,.032,.032),(.078,.768,.032,.033),(.090,.79,.036,.036),(-.0815,.80,.040,.036),(-.080,.768,.026,.03),(-.079,.752,.020,.030),(.0815,.80,.040,.036),(.080,.770,.026,.03),(.079,.755,.020,.030),(-.074,.82,.040,.028),(.074,.82,.040,.028),(-.070,.845,.040,.026),(.070,.845,.040,.026)]:
@@ -130,3 +97,4 @@ def hair():
     N=vnormals(V,F); 
     if ((V-C0)*N).sum(1).mean()<0: F=F[:,::-1].copy(); N=-N
     U=np.stack([(K+.04+U[:,0]*.92)/8,U[:,1]*.98+.01],-1); return V.astype(np.float32),F,N,U.astype(np.float32)
+PARTS=dict(head=(head,(-.13,.44,-.13),(.13,.94,.12),.0021,26000),jacket=(jacket,(-.42,.02,-.15),(.42,.69,.14),.0036,34000),belt=(belt,(-.15,.09,-.11),(.15,.34,.12),.0025,8000),towel=(towel,(-.15,.35,-.13),(.15,.70,.12),.0026,8000),trousers=(trousers,(-.17,-.38,-.12),(.17,.27,.11),.0036,14000),boots=(boots,(-.13,-.605,-.08),(.13,-.29,.13),.0025,16000),cap=(cap,(-.12,.68,-.15),(.12,.96,.11),.0028,8000),bun=(bun,(-.05,.915,-.08),(.07,1.0,.03),.0018,5000))

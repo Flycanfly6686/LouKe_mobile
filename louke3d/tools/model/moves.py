@@ -1,5 +1,6 @@
 # 動作：每個動作是「時間 0..1 → 姿勢」的函式
-from afu_rig import *
+# 用法：python moves.py 角色 暫存.pkl 輸出.glb
+from rig import *
 def K(*k):   # 週期性平滑關鍵值
     t=[a for a,_ in k]+[1+k[0][0]]; v=np.array([np.asarray(b,float) for _,b in k]+[np.asarray(k[0][1],float)]); f=CubicSpline(t,v,bc_type='periodic'); return lambda x:f((x-t[0])%1+t[0])
 def E(*k):   # 一段段緩入緩出（不會超出關鍵值）
@@ -56,6 +57,11 @@ def jump(t):
     for k,s in(('L',1),('R',-1)): q['a'+k]=(s*.088,GY+h+(.10 if s>0 else .04)*air+(0 if u in(0,1) else .035),-.02-(.10 if s>0 else -.02)*air); q['t'+k]=34*air**.5 if 0<u<1 else 0; q['y'+k]=10; m=max(ar,0); q['u'+k]=(s*(.17+.65*m+2.4*m*(1-m)),-1+1.75*m,.03+.7*min(ar,0)+.15*m); q['f'+k]=(s*(.04+.60*m+2.4*m*(1-m)),-1+1.85*m,.28+.12*m); q['c'+k]=.4-.3*m
     return q
 MOVES=[('idle',idle,5.),('walk',walk,1.02),('run',run,.62),('wave',wave,2.8),('bow',bow,3.6),('carry',carry,1.1),('sweep',sweep,1.9),('sit',sit,5.),('fight',fight,2.6),('jump',jump,1.35)]
+if WEAR: MOVES=WEAR.moves(globals())
+def clip(f,L):   # 整段動作逐格求解，再加上裙襬、頭髮的物理
+    n=max(8,round(L*30)); fs=[list(solve(f(k/n))) for k in range(n+1)]
+    if WEAR: WEAR.simulate(fs,L/n,BI,PAR,BP)
+    return fs
 def skinned(P,N,J,W,R,X,Sc):  # 預覽用：線性混合蒙皮
     A=R*Sc[:,None,None]; o=np.zeros_like(P,float); nn=np.zeros_like(P,float)
     for k in range(4): j=J[:,k]; w=W[:,k:k+1]; o+=w*(np.einsum('nij,nj->ni',A[j],P-BP[j])+X[j]); nn+=w*np.einsum('nij,nj->ni',R[j],N)
@@ -68,22 +74,22 @@ def assemble(pk):
         G.append((g,P,F,N,uv,*top4(W),img))
     V_,F,N,U,T=D['hair']; G.append(('hair',V_,F,N,U,*top4(weights('hair',V_)),T)); (P,F,N,uv,vp,img),own=props(); W=np.zeros((len(P),len(BN)),np.float32)
     for i,k in enumerate(own): m=vp==i; W[m]=weights(k,P[m])
-    off=np.float32([[0,0,0]]); sb=np.isin(vp,[4]); P=P.copy(); P[sb]+=V(0,-.6,0); G.append(('props',P,F,N,uv,*top4(W),img)); return G
+    off=np.float32([[0,0,0]]); sb=np.isin(vp,[i for i,k in enumerate(own) if k=='stool']); P=P.copy(); P[sb]+=V(0,-.6,0); G.append(('props',P,F,N,uv,*top4(W),img)); return G
 def export(G,out):
-    g=Glb(); g.j['nodes']=[dict(name='afu',children=[1])]; par=np.array(PAR); T=(BP-np.where(par[:,None]>=0,BP[par],0)).astype(np.float32); sh=np.float32([0,.6,0]); T[0]=(BP[0]+sh)
-    for i,n in enumerate(BN): t=T[i]-(V(0,0,.014) if n[:3]=='lid' else 0); d=dict(name=n,translation=(t*S0).tolist(),**(dict(scale=[.0001]*3) if n in('tray','broom','stool') else {})); c=[j+1 for j in range(len(BN)) if PAR[j]==i]; g.j['nodes'].append({**d,**({'children':c} if c else {})})
+    g=Glb(); g.j['nodes']=[dict(name=CHAR,children=[1])]; par=np.array(PAR); T=(BP-np.where(par[:,None]>=0,BP[par],0)).astype(np.float32); sh=np.float32([0,.6,0]); T[0]=(BP[0]+sh)
+    for i,n in enumerate(BN): t=T[i]-(V(0,0,.014) if n[:3]=='lid' else 0); d=dict(name=n,translation=(t*S0).tolist(),**(dict(scale=[.0001]*3) if n in PROPB else {})); c=[j+1 for j in range(len(BN)) if PAR[j]==i]; g.j['nodes'].append({**d,**({'children':c} if c else {})})
     ibm=np.stack([np.eye(4,dtype=np.float32)]*len(BN)); ibm[:,3,:3]=-(BP+sh)*S0; g.j['skins'].append(dict(joints=[i+1 for i in range(len(BN))],skeleton=1,inverseBindMatrices=g.acc(ibm.reshape(-1,16))))
-    pr=[g.prim((P+sh)*S0,F,N,uv,g.mat(n,img,.82 if n!='hair' else .6,n=='hair'),J,W) for n,P,F,N,uv,J,W,img in G]; g.j['meshes'].append(dict(name='afu',primitives=pr)); g.j['nodes'].append(dict(name='afu_mesh',mesh=0,skin=0)); g.j['scenes'][0]['nodes']=[0,len(g.j['nodes'])-1]
+    pr=[g.prim((P+sh)*S0,F,N,uv,g.mat(n,img,.82 if n!='hair' else .6,n=='hair'),J,W) for n,P,F,N,uv,J,W,img in G]; g.j['meshes'].append(dict(name=CHAR,primitives=pr)); g.j['nodes'].append(dict(name=CHAR+'_mesh',mesh=0,skin=0)); g.j['scenes'][0]['nodes']=[0,len(g.j['nodes'])-1]
     for nm,f,L in MOVES:
         n=max(8,round(L*30)); ts=np.linspace(0,L,n+1,dtype=np.float32); Q=[];TT=[];SS=[]
-        for k in range(n+1): loc,Tq,Sc,_,_=solve(f(k/n if nm not in('x',) else k/n)); Q.append(qmat(loc)); TT.append(Tq); SS.append(Sc)
+        for loc,Tq,Sc,_,_ in clip(f,L): Q.append(qmat(loc)); TT.append(Tq); SS.append(Sc)
         Q=np.stack(Q); TT=np.stack(TT).astype(np.float32); SS=np.stack(SS).astype(np.float32); sg=np.sign((Q[1:]*Q[:-1]).sum(-1)); sg[sg==0]=1; Q[1:]*=np.cumprod(sg,0)[...,None].astype(np.float32); ta=g.acc(ts,mm=True); one=g.acc(ts[[0,-1]],mm=True); sa=[];ch=[]
         def tr(i,path,v):
             c=np.abs(v-v[:1]).max()<1e-5; sa.append(dict(input=one if c else ta,output=g.acc(np.ascontiguousarray(v[[0,-1]] if c else v)),interpolation='LINEAR')); ch.append(dict(sampler=len(sa)-1,target=dict(node=i+1,path=path)))
         for i,b in enumerate(BN):
             if i: tr(i,'rotation',Q[:,i])
-            if b in('hips','lidL','lidR','tray','broom','stool'): tr(i,'translation',TT[:,i]*S0)
-            if b in('tray','broom','stool'): tr(i,'scale',np.repeat(SS[:,i,None],3,1))
+            if b in('hips','lidL','lidR')+tuple(PROPB): tr(i,'translation',TT[:,i]*S0)
+            if b in PROPB: tr(i,'scale',np.repeat(SS[:,i,None],3,1))
         g.j['animations'].append(dict(name=nm,samplers=sa,channels=ch))
     g.save(out)
-if __name__=='__main__': G=assemble(sys.argv[1]); export(G,sys.argv[2]); print('面數',sum(len(x[2]) for x in G),'骨頭',len(BN),'檔案 MB',round(os.path.getsize(sys.argv[2])/1e6,2))
+if __name__=='__main__': G=assemble(sys.argv[2]); export(G,sys.argv[3]); print('面數',sum(len(x[2]) for x in G),'骨頭',len(BN),'檔案 MB',round(os.path.getsize(sys.argv[3])/1e6,2))

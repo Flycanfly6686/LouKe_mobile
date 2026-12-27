@@ -1,28 +1,34 @@
-# 骨架、權重、道具、動作 → afu.glb。用法：python afu_rig.py afu.pkl 輸出.glb
-from afu_paint import *
-import pickle,sys
+# 骨架、權重、道具、姿勢求解（各角色共用）。角色由指令第一個參數決定，專屬的骨頭、權重、道具寫在 角色_wear.py
+import sys,importlib; CHAR=sys.argv[1]
+for _m in(CHAR+'_form',CHAR+'_paint'): globals().update({k:v for k,v in vars(importlib.import_module(_m)).items() if k[:2]!='__'})
+import pickle,os
+try: WEAR=importlib.import_module(CHAR+'_wear')
+except ModuleNotFoundError: WEAR=None
+PROPB=getattr(WEAR,'PROPB',('tray','broom','stool'))
 from scipy.interpolate import CubicSpline
 S0=.95                                      # 立繪單位 → 公尺（身高約 1.52）
 V=lambda *a:np.float32(a)
 B={}                                        # 名稱: (父, 位置)
 def bone(n,p,x): B[n]=(p,np.float32(x))
-bone('root',None,(0,-.6,0)); bone('hips','root',(0,.20,-.008)); bone('spine','hips',(0,.30,-.012)); bone('chest','spine',(0,.42,-.014)); bone('neck','chest',(0,.635,-.034)); bone('head','neck',(0,.70,-.022))
+bone('root',None,(0,-.6,0)); bone('hips','root',(0,.20,-.008)); bone('spine','hips',(0,.30,-.012)); bone('chest','spine',(0,.42,-.014)); _dy=getattr(WEAR,'NECK',0.); bone('neck','chest',(0,.635+_dy,-.034)); bone('head','neck',(0,.70+_dy,-.022))
 MX=lambda v,s:np.float32(v)*np.float32([s,1,1])
 HW=lambda q,s:MX(from_arm(np.float32(q)+np.float32([FA,0,0]),EL),s)
 for s,k in((1,'L'),(-1,'R')):
     bone('clav'+k,'chest',MX((.03,.60,-.015),s)); bone('arm'+k,'clav'+k,MX(SH,s)); bone('fore'+k,'arm'+k,MX(EL,s)); bone('twist'+k,'fore'+k,MX(EL+AD*FA*.5,s)); bone('hand'+k,'fore'+k,MX(WR,s))
     for n,*_ in FING: bone(n+'1'+k,'hand'+k,HW(FP[n][0],s)); bone(n+'2'+k,n+'1'+k,HW(FP[n][1],s))
     bone('thumb1'+k,'hand'+k,HW(TH[0],s)); bone('thumb2'+k,'thumb1'+k,HW(TH[1],s))
-    bone('thigh'+k,'hips',MX(HJ,s)); bone('shin'+k,'thigh'+k,MX(KJ,s)); bone('foot'+k,'shin'+k,MX(AJ,s)); bone('toe'+k,'foot'+k,MX((.083,-.58,.055),s)); bone('lid'+k,'head',MX((.0407,.7925,.06),s))
-bone('tray','root',(0,0,0)); bone('broom','root',(0,0,0)); bone('stool','root',(0,-.6,0))
+    bone('thigh'+k,'hips',MX(HJ,s)); bone('shin'+k,'thigh'+k,MX(KJ,s)); bone('foot'+k,'shin'+k,MX(AJ,s)); bone('toe'+k,'foot'+k,MX((AJ[0]+.006,-.58,.055),s)); bone('lid'+k,'head',MX((K.eye[0],K.eye[1]+.0008,.06),s))
+for b in PROPB: bone(b,'root',(0,-.6,0) if b=='stool' else (0,0,0))
+for n,p,x in getattr(WEAR,'BONES',[]): bone(n,p,x)
 BN=list(B); BI={n:i for i,n in enumerate(BN)}; PAR=[BI.get(B[n][0],-1) for n in BN]; BP=np.stack([B[n][1] for n in BN])
 # ---------- 權重 ----------
 def weights(name,p):
     n=len(p); W=np.zeros((n,len(BN)),np.float32); x,y,z=p.T; put=lambda b,v:W.__setitem__((slice(None),BI[b]),W[:,BI[b]]+v)
+    if WEAR and WEAR.weights(name,p,put): return W
     if name in('hair','cap','bun'): put('head',1); return W
     if name[:3]=='lid': put(name,1); return W
-    if name in('tray','broom','stool'): put(name,1); return W
-    if name=='head': h=sm(.64,.70,y+.5*np.maximum(z,0)); c=sm(.60,.65,y); put('chest',1-c); put('neck',c*(1-h)); put('head',c*h); return W
+    if name in PROPB: put(name,1); return W
+    if name=='head': h=sm(.64,.70,y-_dy+.5*np.maximum(z,0)); c=sm(.60,.65,y-_dy); put('chest',1-c); put('neck',c*(1-h)); put('head',c*h); return W
     if name[:3]=='arm':
         k=name[3]; q=arm_tl(p); l=q[:,0]; hp=q-np.float32([UA+FA,0,0]); a=sm(UA-.03,UA+.03,l); h=sm(UA+FA-.02,UA+FA+.010,l); tw=np.clip((l-UA-.02)/(FA-.04),0,1); put('arm'+k,1-a); put('fore'+k,a*(1-h)*(1-tw)); put('twist'+k,a*(1-h)*tw); ds=[];ks=[]
         for nm in [f[0] for f in FING]+['thumb']:
@@ -46,9 +52,9 @@ def weights(name,p):
 def top4(W): i=np.argsort(-W,1)[:,:4]; w=np.take_along_axis(W,i,1); w=w/np.maximum(w.sum(1,keepdims=True),1e-6); i[w<=0]=0; return i.astype(np.uint16),w.astype(np.float32)
 # ---------- 道具 ----------
 def props():
+    if WEAR: return WEAR.props()
     def tray(p): r=np.hypot(p[...,0],p[...,2]*1.25); y=p[...,1]; return np.minimum(np.maximum(r-.135,np.abs(y)-.005),np.maximum(np.abs(r-.132)-.005,np.abs(y-.007)-.011))
     def pot(p): b=ell(p,(-.03,.050,-.005),(.043,.038,.043)); b=smin(b,ell(p,(-.03,.088,-.005),(.022,.008,.022)),.006); b=np.minimum(b,np.linalg.norm(p-V(-.03,.101,-.005),axis=-1)-.007); b=smin(b,seg(p,(-.065,.045,.0),(-.098,.082,.004),.010,.006),.008); c,_=curve(p,smooth_pts([(.008,.065,-.005),(.034,.072,-.005),(.036,.045,-.005),(.010,.032,-.005)],12)); return np.minimum(b,c-.0055)
-    def cups(p): o=9.; 
     def cup(p):
         o=np.full(p.shape[:-1],9.,np.float32)
         for c in((.065,.0,.045),(.082,.0,-.025)): r=np.hypot(p[...,0]-c[0],p[...,2]-c[2]); y=p[...,1]-.0; w=.013+.007*sm(.005,.04,y); d=np.maximum(np.maximum(r-w,.004-y),y-.040); d=np.maximum(d,-np.maximum(r-w+.003,.010-y)); o=np.minimum(o,d)
@@ -63,12 +69,7 @@ def props():
         return c*(.4+.6*ao(p,nn,[f]))
     with np.errstate(all='ignore'): return atlas([(k,*mesh(f,a,b,r,n),1.) for k,f,a,b,r,n in M],1024,pt),['tray','tray','tray','broom','stool']
 # ---------- 姿勢求解 ----------
-rx=lambda a:np.array([[1,0,0],[0,np.cos(a),-np.sin(a)],[0,np.sin(a),np.cos(a)]]); ry=lambda a:np.array([[np.cos(a),0,np.sin(a)],[0,1,0],[-np.sin(a),0,np.cos(a)]]); rz=lambda a:np.array([[np.cos(a),-np.sin(a),0],[np.sin(a),np.cos(a),0],[0,0,1]])
-E3=lambda x=0,y=0,z=0:ry(np.radians(y))@rx(np.radians(x))@rz(np.radians(z))   # 度：x 前傾、y 轉、z 側彎
-def fr(d,h): d=d/np.linalg.norm(d); h=h-d*(h@d); h=h/max(np.linalg.norm(h),1e-6); return np.stack([d,h,np.cross(d,h)],1)
-def axis_rot(a,t): from scipy.spatial.transform import Rotation as Ro; return Ro.from_rotvec(np.asarray(a,float)*t).as_matrix()
-def two_bone(a,t,l1,l2,pole):
-    d=t-a; L=np.linalg.norm(d); L2=np.clip(L,abs(l1-l2)+.004,l1+l2-.0015); d=d/max(L,1e-6); p=pole-d*(pole@d); p=p/max(np.linalg.norm(p),1e-6); c=(l1*l1+L2*L2-l2*l2)/(2*l1*L2); m=a+d*l1*c+p*l1*np.sqrt(max(0,1-c*c)); e=a+d*L2; return m,e
+from posekit import *
 def solve(q):
     """q：hp 髖位移、hr 髖旋轉、sp/ch/nk/hd 旋轉；wL/wR 手腕目標(世界)+pL/pR 手肘方向，或 uL,fL 直接給方向；hL=(指向,手背法線)；cL 手指彎曲 0..1；aL 腳踝目標、yL 腳尖外轉、tL 腳掌俯仰、oL 趾彎"""
     n=len(BN); R=[np.eye(3)]*n; P=[None]*n; loc=np.stack([np.eye(3)]*n); T=BP-np.where(np.array(PAR)[:,None]>=0,BP[np.array(PAR)],0); Sc=np.ones(n); I=np.eye(3)
@@ -90,8 +91,9 @@ def solve(q):
         i=BI['thigh'+k]; A=P[PAR[i]]+R[PAR[i]]@T[i]; an=np.array(q.get('a'+k,MX(AJ,s)),float); yw=np.radians(q.get('y'+k,8))*s; pole=np.array([np.sin(yw)+.02*s,0.02,np.cos(yw)]); kj,aj=MX(KJ,s).astype(float),MX(AJ,s).astype(float); hj=MX(HJ,s).astype(float); m,e=two_bone(A,an,np.linalg.norm(kj-hj),np.linalg.norm(aj-kj),pole); N=lambda d,p:np.cross(d,p); z=np.array([0,0,1.])
         d1,d2=(kj-hj),(aj-kj); setw('thigh'+k,fr(m-A,N(m-A,pole))@fr(d1,N(d1,z)).T); setw('shin'+k,fr(e-m,N(m-A,pole) if abs((e-m)@(m-A))>1e-9 else N(e-m,pole))@fr(d2,N(d1,z)).T); setw('foot'+k,ry(yw)@rx(np.radians(q.get('t'+k,0)))); setw('toe'+k,R[BI['foot'+k]]@rx(np.radians(q.get('o'+k,0))))
         i=BI['lid'+k]; T[i]=T[i]+np.array([0,0,.0135*0-.014*(1-q.get('bl',0))]); setw('lid'+k,R[BI['head']])
-    for b in('tray','broom','stool'):
+    for b in PROPB:
         i=BI[b]; pr=q.get(b)
         if pr is None: Sc[i]=.0001; setw(b,I)
         else: T[i]=np.array(pr[0],float)-BP[0]; setw(b,pr[1])
+    if WEAR: WEAR.pose(q,BI,PAR,BP,R,P,setw)
     return loc,T,Sc,np.stack(R),np.stack(P)

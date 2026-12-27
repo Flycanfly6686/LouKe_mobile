@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import D from './data.js';
 import { loadFigure, loadHands } from './figure.js';
-import { loadActor, MOVES } from './actor.js';
+import { loadActor, ACTORS } from './actor.js';
 import { Post } from './post.js';
 import * as W from './world.js';
 
@@ -146,16 +146,15 @@ async function loadHall(inF, inR) {
 }
 
 // ---------- 角色模型 ----------
-let gal = null; const ids = Object.keys(P), NEW = 'afu', anyFig = id => id === NEW ? loadActor(id) : loadFigure(id, P[id]);   // NEW：已有全新建模的角色
+let gal = null; const ids = Object.keys(P), NEW = Object.keys(ACTORS), anyFig = id => ACTORS[id] ? loadActor(id) : loadFigure(id, P[id]);   // NEW：已有全新建模的角色，展示頁編號 -9、-10…
 async function gallery(i = 0) {
-  cur = st.stage; $('gal').classList.add('on'); gal = { i, full: true, ry: 0, rx: 0, z: 1, fake: 0, auto: true }; SFX.setAmbience('quiet'); $('g-list').replaceChildren(...ids.map((id, n) => { const b = document.createElement('button'); b.textContent = P[id].name; b.onclick = () => showFig(n); return b; }), Object.assign(document.createElement('button'), { id: 'g-new', textContent: '阿福（全新建模）', onclick: () => showFig(-9) })); await showFig(i);
+  cur = st.stage; $('gal').classList.add('on'); gal = { i, full: true, ry: 0, rx: 0, z: 1, fake: 0, auto: true }; SFX.setAmbience('quiet'); $('g-list').replaceChildren(...ids.map((id, n) => { const b = document.createElement('button'); b.textContent = P[id].name; b.onclick = () => showFig(n); return b; }), ...NEW.map((id, n) => Object.assign(document.createElement('button'), { className: 'g-new', textContent: `${P[id].name}（全新建模）`, onclick: () => showFig(-9 - n) }))); await showFig(i);
 }
 async function showFig(i) {
-  const nw = i === -9; if (nw) i = ids.indexOf(NEW); i = (i + ids.length) % ids.length; gal.i = i; gal.nw = nw; const id = ids[i]; [...$('g-list').children].forEach((b, n) => b.classList.toggle('sel', n === (nw ? ids.length : i))); $('g-list').children[nw ? ids.length : i].scrollIntoView({ block: 'nearest' }); $('g-name').textContent = '載入中'; let f; try { f = await (nw ? loadActor(id) : loadFigure(id, P[id])); } catch (e) { console.error(e); $('g-name').textContent = '下載失敗'; return; } if (!gal || gal.i !== i || gal.nw !== nw) return;
-  clearFigs(); f.reset(); f.setHeight(f.meta.w / f.meta.h > 1 ? 1.35 : 1.55); f.setFull(gal.full); f.group.position.set(0, 0, 0); $('g-body').hidden = $('g-walk').hidden = !f.low || nw; $('g-fake').hidden = nw; $('g-acts').hidden = $('g-bone').hidden = !nw; $('g-bone').textContent = '看骨架';  $('g-body').textContent = f.full ? '看半身' : '看全身'; $('g-walk').textContent = '原地走路'; st.stage.sc.add(f.group); figs.push(f); if (nw) { gal.bone = false; f.glow(2.1); doMove('idle'); } Object.assign(gal, { f, ry: -.35, rx: 0, auto: true, wire: false, tgt: 0 }); f.U.uFoot.value = f.full ? 0 : .06; f.U.uSelf.value = .28; $('g-name').textContent = P[id].name; $('g-full').textContent = P[id].fullName; $('g-tri').textContent = `${Math.round(f.tris / 1e3)}K 三角面`; $('g-fake').textContent = '現出畫皮'; $('g-wire').textContent = '看網格'; camGal();
+  const nw = i <= -9, btn = nw ? ids.length - 9 - i : -1; if (nw) i = ids.indexOf(NEW[-9 - i]); i = (i + ids.length) % ids.length; gal.i = i; gal.nw = nw; const id = ids[i]; [...$('g-list').children].forEach((b, n) => b.classList.toggle('sel', n === (nw ? btn : i))); $('g-list').children[nw ? btn : i].scrollIntoView({ block: 'nearest' }); $('g-name').textContent = '載入中'; let f; try { f = await (nw ? loadActor(id) : loadFigure(id, P[id])); } catch (e) { console.error(e); $('g-name').textContent = '下載失敗'; return; } if (!gal || gal.i !== i || gal.nw !== nw) return;
+  clearFigs(); f.reset(); f.setHeight(f.meta.w / f.meta.h > 1 ? 1.35 : 1.55); f.setFull(gal.full); f.group.position.set(0, 0, 0); $('g-body').hidden = $('g-walk').hidden = !f.low || nw; $('g-fake').hidden = nw; $('g-acts').hidden = $('g-bone').hidden = !nw; $('g-bone').textContent = '看骨架';  $('g-body').textContent = f.full ? '看半身' : '看全身'; $('g-walk').textContent = '原地走路'; st.stage.sc.add(f.group); figs.push(f); if (nw) { gal.bone = false; f.glow(2.1); $('g-acts').replaceChildren(...f.moves.map(([k, t]) => { const b = document.createElement('button'); b.textContent = t; b.dataset.m = k; b.onclick = () => doMove(k); return b; })); doMove('idle'); } Object.assign(gal, { f, ry: -.35, rx: 0, auto: true, wire: false, tgt: 0 }); f.U.uFoot.value = f.full ? 0 : .06; f.U.uSelf.value = .28; $('g-name').textContent = P[id].name; $('g-full').textContent = P[id].fullName; $('g-tri').textContent = `${Math.round(f.tris / 1e3)}K 三角面`; $('g-fake').textContent = '現出畫皮'; $('g-wire').textContent = '看網格'; camGal();
 }
 function doMove(n) { const f = figs.find(f => f.actor); f?.play(n); for (const b of $('g-acts').children) b.classList.toggle('sel', b.dataset.m === n); }
-$('g-acts').append(...MOVES.map(([k, t]) => { const b = document.createElement('button'); b.textContent = t; b.dataset.m = k; b.onclick = () => doMove(k); return b; }));
 $('g-bone').onclick = () => { gal.bone = !gal.bone; gal.f.skeleton(gal.bone); $('g-bone').textContent = gal.bone ? '收起骨架' : '看骨架'; };
 const camGal = () => { const F = gal.f, fl = F?.full, e = fl ? (1 - F.meta.eyes[0][1] + F.low.len) * F.scale - .06 : 0, k = Math.min(1, Math.max(0, (1 - gal.z) / .55)), y = fl ? .82 + (e - .82) * k : .74 + Math.max(0, .85 - gal.z) * .95, d = (fl ? 3.55 : 3.2) * gal.z; view([0, y + .12 + gal.rx, d], [0, y, 0], 34, { par: 0, k: 5, sway: 0 }); };
 setInterval(() => { if (gal?.f && cur === st.stage) { if (gal.auto) gal.ry = Math.sin(T * .55) * .45; gal.f.group.rotation.y += (gal.ry - gal.f.group.rotation.y) * .12; const u = gal.f.U.uFake; u.value += (gal.tgt - u.value) * .035; } }, 16);

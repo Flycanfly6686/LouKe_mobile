@@ -15,13 +15,17 @@
 
 18 位都已有全身。`tools/build_cast.py` 處理其餘 16 位（每人一行設定：接縫、借用的布紋、頭髮、腰帶、手上物件），並替全部角色清理輪廓深度。順序：`build_figures.py` → `align_chen_fake.py` → `build_lower.py` → `build_cast.py`。
 
-## 全新建模（帶骨架，目前只有阿福）
+## 全新建模（帶骨架：阿福、蘇姑娘）
 
-`models/afu.glb` 是從頭雕出來的模型：約 17.8 萬面、49 根骨頭（含手指、眼皮）、10 個動作，可直接匯入 Blender、Unity、Unreal。遊戲內由 `js/actor.js` 載入，角色模型頁的「阿福（全新建模）」可以看動作、骨架與網格；大堂試走時阿福也用這個模型。門口盤查仍用原畫浮雕版。
+`models/角色.glb` 是從頭雕出來的模型，含手指、眼皮等骨頭與 10 個動作，可直接匯入 Blender、Unity、Unreal。遊戲內由 `js/actor.js` 載入，角色模型頁的「（全新建模）」按鈕可以看動作、骨架與網格；大堂試走也用這些模型。門口盤查仍用原畫浮雕版。新增角色時，把 GLB 放進 `models/`，並在 `js/actor.js` 的 `ACTORS` 加一行。
 
-產生方式（Python 3，需要 numpy、scipy、opencv-python-headless、scikit-image、fast-simplification、xatlas、numba）：
+- 阿福：約 17.8 萬面、49 根骨頭。
+- 蘇姑娘：約 25.8 萬面、76 根骨頭。裙襬、大袖與長髮有自己的骨頭，擺動是先算好物理再存進動作裡，所以在任何引擎播放都一樣。
 
-- `tools/model/sculpt.py`：雕塑、減面、展 UV、GLB 輸出工具。
-- `tools/model/afu_form.py`：形體與頭髮。`afu_paint.py`：上色，臉的筆觸取自 `art/afu_r.webp`。
-- `python afu_parts.py 暫存.pkl`：塑形加上色，約 1 分鐘。
-- `python afu_moves.py 暫存.pkl ../../models/afu.glb`：綁骨架、做動作、輸出。只改動作時重跑這一步即可。
+產生方式（Python 3，需要 numpy、scipy、opencv-python-headless、scikit-image、fast-simplification、xatlas、numba；在 `tools/model/` 執行）：
+
+- 共用：`sculpt.py`（雕塑、減面、展 UV、GLB 輸出）、`body.py`（手臂、手、貼頭髮束）、`paintkit.py`（筆觸、墨線、布紋）、`posekit.py`、`rig.py`（骨架與手腳求解）。
+- 角色專屬：`角色_form.py`（形體與頭髮）、`角色_paint.py`（上色，臉的筆觸取自 `art/`）；`su_wear.py` 是蘇姑娘的裙、袖、髮物理、琵琶與動作。
+- `python parts.py 角色 暫存.pkl`：塑形加上色，約 1～2 分鐘。
+- `python moves.py 角色 暫存.pkl ../../models/角色.glb`：綁骨架、做動作、輸出。只改動作時重跑這一步即可。
+
