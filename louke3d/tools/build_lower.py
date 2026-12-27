@@ -71,16 +71,9 @@ def back(k,parts,hair,band):   # 側面與背面：同一個輪廓，把臉、�
     o*=(1-.45*np.exp(-((v-edge)/.012)**2)*(np.abs(u-cx)<rx))[...,None]
     cv2.imwrite(f'{A}/{k}_b.webp',(np.clip(o,0,1)*255).round().astype(np.uint8),[cv2.IMWRITE_WEBP_QUALITY,86])
 
-def rims(k):   # 真人／畫皮各自的邊緣厚度（R＝真人、G＝畫皮）
-    from scipy import ndimage as nd
-    d=cv2.imread(f'{A}/{k}_d.png'); H,W=d.shape[:2]; o=np.zeros((H,W,3),np.uint8)
-    for m,c in(('r',2),('f',1)):
-        a=cv2.resize(rd(f'{k}_{m}.webp')[:,:,3],(W,H),interpolation=cv2.INTER_AREA)>.5; a=np.pad(a,1); a=np.vstack([a[:-1],np.repeat(a[-2:-1],400,0)])
-        v=np.clip(nd.distance_transform_edt(a)[1:H+1,1:W+1]/(.13*H),0,1); o[:,:,c]=(cv2.GaussianBlur(np.sqrt(1-(1-v)**2).astype(np.float32),(0,0),1.)*255).round()
-    cv2.imwrite(f'{A}/{k}_t.png',o)
 
 if __name__=='__main__':
-    rims('su'); rims('chen')
+
     spec={'su':skirt('su',.975,.13,(.62,.87,.72,.93)),
       'chen':trousers('chen',.985,[(.158,.474),(.518,.797)],[(0,.493,.772,.92),(.5,.661,.793,.965),(1,.795,.808,.965)],(.26,.655,.62,.715),(.62,.555,.70,.605))}
     sk=(.13,.85,.84,.97); sl=(.05,.545,.19,.68)

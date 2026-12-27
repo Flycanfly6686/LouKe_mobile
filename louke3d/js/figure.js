@@ -12,7 +12,7 @@ const cache = {};
 export function loadFigure(id, meta) { return cache[id] ||= build(id, meta).catch(e => { delete cache[id]; throw e; }); }
 
 async function build(id, M) {
-  const LW = LOWER[id], ex = LW ? [...['b', 'lr', 'lf'].map(k => loadTex(`art/${id}_${k}.webp`)), img(`art/${id}_t.png`)] : [];
+  const LW = LOWER[id], ex = LW ? [...['b', 'lr', 'lf'].map(k => loadTex(`art/${id}_${k}.webp`)), img(`art/${id}_t.webp`)] : [];
   const [tr, tf, di, tb, lr, lf, ti] = await Promise.all([loadTex(`art/${id}_r.webp`), loadTex(`art/${id}_f.webp`), img(`art/${id}_d.png`), ...ex]);
   const cv = document.createElement('canvas'); cv.width = di.width; cv.height = di.height;
   const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(di, 0, 0);
@@ -29,10 +29,10 @@ async function build(id, M) {
     return (n * sxy - sx * sy) / (n * sxx - sx * sx);
   };
   const kr = slope(0) * .75, kf = slope(1) * .75;
-  // 有全身的角色：真人與畫皮各用自己的輪廓收邊（_t.png），側面才不會露縫；後腦依頭顱弧度往前收
+  // 有全身的角色：真人與畫皮各用自己的輪廓收邊（_t.webp），側面才不會露縫；後腦依頭顱弧度往前收
   const at0 = at, own = ti ? (() => { const p = pixels(ti), w = ti.width, h = ti.height; return (u, v, c) => { const x = Math.min(w - 1.001, Math.max(0, u * (w - 1))), y = Math.min(h - 1.001, Math.max(0, v * (h - 1))), i = x | 0, j = y | 0, a = x - i, b = y - j, q = (m, n) => p[((j + n) * w + i + m) * 4 + c] / 255; return (q(0, 0) * (1 - a) + q(1, 0) * a) * (1 - b) + (q(0, 1) * (1 - a) + q(1, 1) * a) * b; }; })() : null;
   const hE = M.eyes, hio = Math.abs(hE[0][0] - hE[1][0]) * M.w / M.h, hx = (hE[0][0] + hE[1][0]) / 2, hy = (hE[0][1] + hE[1][1]) / 2;
-  const skull = (u, v) => { const X = (u - hx) * M.w / M.h / (1.9 * hio), Y = (v - hy + .5 * hio) / (2.1 * hio); return .075 * (1 - Math.sqrt(Math.max(0, 1 - X * X - Y * Y))) * (1 - sm(hy + 1.5 * hio, hy + 2.7 * hio, v)); };
+  const skull = (u, v) => { const X = (u - hx) * M.w / M.h / (1.9 * hio), Y = (v - hy + .5 * hio) / (1.95 * hio); return .1 * (1 - Math.sqrt(Math.max(0, 1 - X * X - Y * Y))) * (1 - sm(hy + 1.5 * hio, hy + 2.7 * hio, v)); };
   const zAt = ti ? (u, v) => { const o = []; for (const c of [0, 1]) { const t = own(u, v, c), w = sm(.3, .8, t), f = (at0(u * (W - 1), v * (H - 1), c) - (c ? kf : kr) * (v - .5)) * .19 + t * .075; o.push(f, f * (1 - w) + (skull(u, v) - t * .1) * w); } return o; } : (u, v) => { const X = u * (W - 1), Y = v * (H - 1), t = at(X, Y, 2), w = sm(.05, .55, t), a = (at(X, Y, 0) - kr * (v - .5)) * .19 + t * .075, b = (at(X, Y, 1) - kf * (v - .5)) * .19 + t * .075; return [a, a * (1 - w) - t * .1 * w, b, b * (1 - w) - t * .1 * w]; };
   const NY = 360, NX = Math.round(NY * M.w / M.h), n = (NX + 1) * (NY + 1), asp = M.w / M.h;
   const pos = new Float32Array(n * 6), zf = new Float32Array(n * 2), uv = new Float32Array(n * 4), bk = new Float32Array(n * 2), inf = new Float32Array(n), i2 = new Float32Array(n * 4);
@@ -120,7 +120,7 @@ async function build(id, M) {
   };
   const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false;
   const grp = new THREE.Group(), rig = new THREE.Group(); rig.add(mesh); grp.add(rig);
-  const low = LW ? lowerMesh(LW, asp, zAt, lr, lf, U) : null; if (low) rig.add(low.mesh);
+  const low = LW ? lowerMesh(LW, asp, zAt, lr, lf, U, mat.color) : null; if (low) rig.add(low.mesh);
   let nextBlink = 2 + Math.random() * 3, bt = -1;
   return {
     id, group: grp, mesh, mat, U, meta: M, tris: ix.length / 3 + (low ? low.tris : 0), blind: !!M.blind, low, full: false, scale: 1, walk: 0, wk: 0, ph: 0,

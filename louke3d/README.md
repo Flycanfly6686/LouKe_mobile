@@ -7,8 +7,10 @@
 
 使用的外部成果：three.js（MIT）、Real-ESRGAN（BSD-3，放大原畫）、Depth Anything V2 Small（Apache-2.0，估計深度）。後兩者只在製作素材時使用。
 
-## 全身模型（試做：蘇姑娘、陳小六）
+## 全身模型
 
 - `js/lower.js`：裙子／褲管／鞋子的形狀與走路動作。要加新角色，在 `LOWER` 填接縫位置與身高。
-- `tools/build_lower.py`：從原畫取樣產生 `ID_lr`、`ID_lf`（下半身，真人／畫皮）、`ID_b`（側面與背面）、`ID_t`（輪廓厚度）。
+- `tools/build_lower.py`：從原畫取樣產生 `ID_lr`、`ID_lf`（下半身，真人／畫皮）、`ID_b`（側面與背面）、（`ID_t` 輪廓厚度由 `build_cast.py` 產生）。
 - `tools/align_chen_fake.py`：陳小六畫皮的取景與真人不同，重跑 `build_figures.py` 後要接著跑一次（只能跑一次）。
+
+18 位都已有全身。`tools/build_cast.py` 處理其餘 16 位（每人一行設定：接縫、借用的布紋、頭髮、腰帶、手上物件），並替全部角色清理輪廓深度。順序：`build_figures.py` → `align_chen_fake.py` → `build_lower.py` → `build_cast.py`。

@@ -136,7 +136,7 @@ async function deep() {
   await loadHall(inF, inR);
 }
 async function loadHall(inF, inR) {
-  clearFigs(); const H = st.hall, sp = [[-.62, -.6, .05], [1.5, -2.6, -.2], [-2.6, -3.4, .25], [.45, -5.4, 0], [-1.35, -6.6, .1]]; const l = [...inR, ...inF]; for (let i = 0; i < l.length; i++) { const p = l[i], f = put(H.sc, place(await loadFigure(p.id, P[p.id]), sp[i][0], sp[i][1])); f.group.rotation.y = sp[i][2]; f.U.uFoot.value = .3; if (p.fake) f.U.uFake.value = 1; }
+  clearFigs(); const H = st.hall, sp = [[-.62, -.6, .05], [1.5, -2.6, -.2], [-2.6, -3.4, .25], [.45, -5.4, 0], [-1.35, -6.6, .1]]; const l = [...inR, ...inF]; for (let i = 0; i < l.length; i++) { const p = l[i], f = put(H.sc, place(await loadFigure(p.id, P[p.id]), sp[i][0], sp[i][1])); f.group.rotation.y = sp[i][2]; f.setFull(true); f.group.position.y = 0; f.U.uFoot.value = 0; if (p.fake) f.U.uFake.value = 1; }
   H.dim = inF.length ? .5 : 1; cur = H; view([.6, 1.8, 4], [-.2, 1.05, -5], 46, { cut: 1, par: 1.6 }); SFX.setAmbience('indoor'); await fade(0, 1.2); view([.25, 1.7, 2.7], [-.1, .95, -5], 46, { k: .35, par: 1.6 });
   await say('', !l.length ? '大堂裡一個人也沒有。\n雨聲比昨天更大了。' : inF.length ? '天還沒亮，大堂裡已經站滿了人。\n有人在笑。' : '天亮了。客人都還在。\n你數了兩遍，一個也沒有多，一個也沒有少。', true); hideDialog();
   const good = G.g.filter(p => p.in !== p.fake).length, dead = G.g.filter(p => !p.in && !p.fake).length, tn = { eye: '眼睛', hand: '雙手', doc: '路引' };
@@ -159,12 +159,12 @@ setInterval(() => { if (gal?.f && cur === st.stage) { if (gal.auto) gal.ry = Mat
 $('g-prev').onclick = () => showFig(gal.i - 1); $('g-next').onclick = () => showFig(gal.i + 1); $('g-fake').onclick = () => { gal.tgt = gal.tgt ? 0 : 1; $('g-fake').textContent = gal.tgt ? '變回真人' : '現出畫皮'; if (gal.tgt) SFX.jolt(); }; $('g-wire').onclick = () => { if (!gal.f) return; const w = gal.f.U.uWire; w.value = 1 - w.value; $('g-wire').textContent = w.value ? '看成品' : '看網格'; };
 $('g-body').onclick = () => { const f = gal.f; gal.full = !f.full; if (!f.setFull(gal.full)) f.setHeight(1.55); f.walk = 0; f.U.uFoot.value = f.full ? 0 : .06; $('g-body').textContent = f.full ? '看半身' : '看全身'; $('g-walk').textContent = '原地走路'; camGal(); };
 $('g-walk').onclick = () => { const f = gal.f; if (!f.full) $('g-body').click(); f.walk = f.walk ? 0 : .8; $('g-walk').textContent = f.walk ? '停下' : '原地走路'; };
-// 大堂試走：蘇姑娘在前、陳小六在後，從堂底走到門口
+// 大堂試走：從目前看的角色開始，兩人一組輪流從堂底走到門口
 let strollOn = 0; async function stroll() {
-  const tk = ++strollOn; $('gal').classList.remove('on'); await cut(async () => { gal.f?.reset(); gal = null; clearFigs(); for (const id of ['su', 'chen']) { const f = put(st.hall.sc, await loadFigure(id, P[id])); f.setFull(true); f.group.position.set(-.62, 0, -40); } st.hall.dim = 1; cur = st.hall; view([.55, 1.45, 2.9], [-.45, .95, -4], 42, { cut: 1, par: 2 }); SFX.setAmbience('indoor'); });
-  acts([{ t: '回角色模型', f: async () => { strollOn++; hideDialog(); await cut(() => { clearFigs(); return gallery(3); }); } }]); $('dialog').classList.add('on', 'bare');
+  const tk = ++strollOn; let at = gal?.i ?? 3, last = at; const pair = async n => { const l = [ids[n % ids.length], ids[(n + 1) % ids.length]], fs = []; for (const id of l) fs.push(await loadFigure(id, P[id])); clearFigs(); for (const f of fs) { put(st.hall.sc, f); f.setFull(true); f.group.position.set(-.62, 0, -40); } last = n % ids.length; }; $('gal').classList.remove('on'); await cut(async () => { gal.f?.reset(); gal = null; await pair(at); st.hall.dim = 1; cur = st.hall; view([.55, 1.45, 2.9], [-.45, .95, -4], 42, { cut: 1, par: 2 }); SFX.setAmbience('indoor'); });
+  acts([{ t: '回角色模型', f: async () => { strollOn++; hideDialog(); await cut(() => { clearFigs(); return gallery(last); }); } }]); $('dialog').classList.add('on', 'bare');
   const go1 = async (f, x0, z0, x1, z1, wait) => { f.group.position.set(x0, 0, z0); f.walk = 0; await sleep(wait); const D = Math.hypot(x1 - x0, z1 - z0), v = .8, yaw = Math.atan2(x1 - x0, z1 - z0); f.group.rotation.y = yaw; let d = 0; f.walk = v; await new Promise(r => { const g = dt => { d += dt * v * f.wk; const k = Math.min(1, d / D); f.group.position.set(x0 + (x1 - x0) * k, 0, z0 + (z1 - z0) * k); if (k >= 1 || tk !== strollOn) { tw.delete(g); r(); } }; tw.add(g); }); f.walk = 0; if (tk === strollOn) await tween(.8, k => { f.group.rotation.y = yaw * (1 - k) + (x1 > -.5 ? .1 : .2) * k; }); };
-  while (tk === strollOn) { const [a, b] = figs; if (!b) break; b.group.position.z = -40; await Promise.all([go1(a, -.75, -9.5, -.2, -.55, 300), go1(b, -.7, -10.5, -.95, -.95, 900)]); await sleep(5000); if (tk !== strollOn) break; await fade(1, .5); await fade(0, .6); }
+  while (tk === strollOn) { const [a, b] = figs; if (!b) break; b.group.position.z = -40; await Promise.all([go1(a, -.75, -9.5, -.2, -.55, 300), go1(b, -.7, -10.5, -.95, -.95, 900)]); await sleep(5000); if (tk !== strollOn) break; await fade(1, .5); at += 2; await pair(at); if (tk !== strollOn) break; await fade(0, .6); }
 }
 $('g-hall').onclick = stroll;
 $('g-back').onclick = () => cut(() => { gal.f?.reset(); gal = null; $('gal').classList.remove('on'); return title(); });
