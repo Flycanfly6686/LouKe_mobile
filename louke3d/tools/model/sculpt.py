@@ -66,6 +66,10 @@ def atlas(parts,S,paint,wrap=1):   # parts: [(名稱,P,F,N,密度)] → 合併�
 # ---------- 四元數與 GLB ----------
 def qmat(R):
     from scipy.spatial.transform import Rotation as Ro; return Ro.from_matrix(R).as_quat().astype(np.float32)
+def pack_uv(uv):   # 貼圖座標改 16 位元（2560 像素的貼圖誤差約 .02 像素）；超出 0～1 就保留浮點數
+    uv=np.asarray(uv,np.float32); return (uv*65535).round().astype(np.uint16) if uv.min()>=0 and uv.max()<=1 else uv
+def pack_w(W):   # 骨頭權重改 16 位元，捨入誤差補在最大的那一格，總和維持剛好 1
+    W=np.asarray(W,np.float64); W=W/W.sum(1,keepdims=True); q=np.floor(W*65535+.5).astype(np.int64); q[np.arange(len(q)),W.argmax(1)]+=65535-q.sum(1); return q.astype(np.uint16)
 class Glb:
     def __init__(s): s.b=bytearray(); s.j=dict(asset=dict(version='2.0',generator='louke sculpt'),buffers=[],bufferViews=[],accessors=[],meshes=[],nodes=[],materials=[],textures=[],images=[],samplers=[dict(magFilter=9729,minFilter=9987,wrapS=10497,wrapT=10497)],skins=[],animations=[],scenes=[dict(nodes=[0])],scene=0)
     def view(s,d,target=None):
@@ -73,9 +77,10 @@ class Glb:
         v=dict(buffer=0,byteOffset=len(s.b),byteLength=len(d)); 
         if target: v['target']=target
         s.b+=d; s.j['bufferViews'].append(v); return len(s.j['bufferViews'])-1
-    def acc(s,a,target=None,mm=False):
+    def acc(s,a,target=None,mm=False,norm=False):
         a=np.ascontiguousarray(a); ct={'f':5126,'H':5123,'I':5125,'B':5121}[a.dtype.char if a.dtype.char!='L' else 'I']; ty={1:'SCALAR',2:'VEC2',3:'VEC3',4:'VEC4',16:'MAT4'}[1 if a.ndim==1 else a.shape[1]]
         d=dict(bufferView=s.view(a.tobytes(),target),componentType=ct,count=len(a),type=ty)
+        if norm: d['normalized']=True
         if mm: d['min']=np.atleast_1d(a.min(0)).tolist(); d['max']=np.atleast_1d(a.max(0)).tolist()
         s.j['accessors'].append(d); return len(s.j['accessors'])-1
     def mat(s,name,img=None,rough=.8,double=False,q=92):
@@ -84,8 +89,8 @@ class Glb:
         s.j['materials'].append(m); return len(s.j['materials'])-1
     def prim(s,P,F,N,uv,mat,J=None,W=None):
         N=np.where(np.linalg.norm(N,axis=1,keepdims=True)<.5,np.float32([0,1,0]),N)
-        a=dict(POSITION=s.acc(P.astype(np.float32),34962,True),NORMAL=s.acc(N.astype(np.float32),34962),TEXCOORD_0=s.acc(uv.astype(np.float32),34962))
-        if J is not None: a['JOINTS_0']=s.acc(J.astype(np.uint16),34962); a['WEIGHTS_0']=s.acc(W.astype(np.float32),34962)
+        a=dict(POSITION=s.acc(P.astype(np.float32),34962,True),NORMAL=s.acc(N.astype(np.float32),34962),TEXCOORD_0=s.acc(u:=pack_uv(uv),34962,norm=u.dtype==np.uint16))
+        if J is not None: w=pack_w(W); J=np.where(w>0,J,0); a['JOINTS_0']=s.acc(J.astype(np.uint8 if J.max()<256 else np.uint16),34962); a['WEIGHTS_0']=s.acc(w,34962,norm=True)
         return dict(attributes=a,indices=s.acc(F.astype(np.uint32).ravel(),34963),material=mat)
     def save(s,f):
         s.j['buffers']=[dict(byteLength=len(s.b))]; s.j={k:v for k,v in s.j.items() if v not in([],)}; j=json.dumps(s.j,separators=(',',':')).encode(); j+=b' '*(-len(j)%4)
