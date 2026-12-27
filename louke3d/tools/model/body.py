@@ -32,8 +32,11 @@ def on_head(th,ph,off):   # 方位角/仰角 → 頭皮外 off 處的點
     return C0+D*a[...,None]
 _th,_ph=np.meshgrid(np.radians(np.arange(-180,180,2.)),np.radians(np.arange(-55,88,1.5)),indexing='ij')
 def find(X,Y,back=False): m=np.hypot(_HP[...,0]-X,_HP[...,1]-Y)+np.where((np.cos(_th)<-.35)!=back,1,0); i=np.unravel_index(m.argmin(),m.shape); return _th[i],_ph[i]
-def lock(a,b,w,off=(.016,.03,.022),twist=0,n=13,thick=.34):   # 一束頭髮：從 a 到 b 的扁錐
-    t=np.linspace(0,1,n); e=t**.9; dt=(b[0]-a[0]+np.pi)%(2*np.pi)-np.pi; th=a[0]+dt*(e**1.15+twist*np.sin(np.pi*t)); ph=a[1]+(b[1]-a[1])*e; o=off[0]*(1-t)**2+2*off[1]*t*(1-t)+off[2]*t**2; P=on_head(th,ph,o); T=norm(np.gradient(P,axis=0)); U=norm(P-C0); U=norm(U-(U*T).sum(1,keepdims=True)*T); Sd=np.cross(T,U); W=w*np.clip(np.minimum((t+.12)*3.2,1),0,1)*np.sqrt(np.clip(1-t**2.6,0,1))+.0004
+def lock(a,b,w,off=(.016,.03,.022),twist=0,n=13,thick=.34,arc=0):   # 一束頭髮：從 a 到 b 的扁錐
+    t=np.linspace(0,1,n); e=t**.9; dt=(b[0]-a[0]+np.pi)%(2*np.pi)-np.pi; th=a[0]+dt*(e**1.15+twist*np.sin(np.pi*t)); ph=a[1]+(b[1]-a[1])*e
+    if arc:   # 沿頭頂走最短弧（梳攏的頭髮），arc＝走到幾成
+        u,v=[np.array([np.sin(h)*np.cos(k),np.sin(k),np.cos(h)*np.cos(k)]) for h,k in(a,b)]; g=np.arccos(np.clip(u@v,-1,1)); D=(np.sin(g*(1-e*arc))[:,None]*u+np.sin(g*e*arc)[:,None]*v)/np.sin(g); th,ph=np.arctan2(D[:,0],D[:,2]),np.arcsin(np.clip(D[:,1],-1,1))
+    o=off[0]*(1-t)**2+2*off[1]*t*(1-t)+off[2]*t**2; P=on_head(th,ph,o); T=norm(np.gradient(P,axis=0)); U=norm(P-C0); U=norm(U-(U*T).sum(1,keepdims=True)*T); Sd=np.cross(T,U); W=w*np.clip(np.minimum((t+(.02 if arc else .12))*3.2,1),0,1)*np.sqrt(np.clip(1-t**2.6,0,1))+.0004
     A=np.radians([180,128,90,52,0,-60,-120]); V=[];uv=[]
     for i in range(n):
         for k,q in enumerate(A): V.append(P[i]+Sd[i]*np.cos(q)*W[i]*.5+U[i]*np.sin(q)*W[i]*thick*(1 if q>0 else .4)); uv.append((k/6,t[i]))

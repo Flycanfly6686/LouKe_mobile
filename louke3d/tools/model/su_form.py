@@ -6,21 +6,19 @@ from body import *
 PX=lambda x,y:((x-427)/1664,1-y/1664)
 G=lambda x,y,cx,cy,sx,sy:np.exp(-((x-cx)/sx)**2-((y-cy)/sy)**2)
 # ---- 頭 ----
-HEAD=Loft([(.944,.012,0,-.03),(.934,.036,.032,-.058),(.917,.052,.054,-.08),(.893,.063,.0695,-.096),(.865,.0685,.077,-.105),(.838,.070,.0785,-.108),(.8137,.0685,.0755,-.105),(.79,.0655,.0755,-.096),(.768,.0595,.0765,-.084),(.7505,.0525,.0765,-.073),(.735,.0435,.074,-.063),(.7215,.0335,.072,-.054),(.709,.021,.066,-.045),(.700,.010,.051,-.036)],n=2.2,zc=-.012)
-def face_dz(p):
-    x,y=np.abs(p[...,0]),p[...,1]; cut=sm(.758,.7655,y)
-    d=.0128*G(x,y,0,.7715,.0088,.0095)*cut+.0085*G(x,y,0,.792,.0068,.022)+.0050*G(x,y,.0082,.7675,.0052,.0055)-.0030*G(x,y,.0052,.7610,.0032,.0022)
-    d+=-.0095*G(x,y,.0343,.8150,.0185,.0105)+.0072*G(x,y,.0343,.8130,.0145,.0078)+.0020*G(x,y,.034,.8330,.024,.010)-.0032*G(x,y,0,.818,.010,.009)
-    d+=.0042*G(x,y,.041,.779,.018,.014)+.0024*G(x,y,0,.742,.022,.014)+.0022*G(x,y,0,.7495,.013,.0045)+.0026*G(x,y,0,.7385,.012,.0050)-.0016*G(x,y,0,.7446,.017,.0032)-.0018*G(x,y,0,.7285,.013,.005)+.0040*G(x,y,0,.7135,.012,.008); return d
+from face import head_loft,neck as neck_,collar,face_dz as _dz
+WX=1.045   # 五官左右拉開的倍率
+HEAD=head_loft(((.70,1.25),(.7215,1.24),(.735,1.19),(.7505,1.14),(.79,1.085),(.8137,1.075),(.865,1.05),(.95,1.)))
+face_dz=lambda p:_dz(p,ex=.0343*WX)
 EAR=lambda p:np.full(p.shape[:-1],9.,np.float32)
 skull=lambda p,dz=True:HEAD(p,face_dz(p) if dz else 0)
 def head(p):
     x,y,z=p[...,0],p[...,1],p[...,2]; d=skull(p); d=smax(d,((.7055-y)+np.clip(.05-z,0,.2)*.56+np.abs(x)*.12)*.86,.013)
-    neck=seg(p,(0,.765,-.036),(0,.62,-.028),.0335,.0375); sc=np.minimum(seg(p,(.028,.725,-.034),(.011,.628,.012),.0095),seg(p,(-.028,.725,-.034),(-.011,.628,.012),.0095)); neck=smin(neck,sc,.016)
+    neck=neck_(p)
     chest=ell(p,(0,.545,-.012),(.108,.105,.066)); bust=np.minimum(ell(p,(.042,.520,.028),(.044,.048,.046)),ell(p,(-.042,.520,.028),(.044,.048,.046))); neck=smin(neck,smin(chest,bust,.03),.032); col=np.minimum(seg(p,(.012,.632,.026),(.088,.640,.0),.0058),seg(p,(-.012,.632,.026),(-.088,.640,.0),.0058)); neck=smin(neck,col,.012); return smin(d,neck,.010)
 # ---- 衫（上身＋大袖）----
-BODY=Loft([(.668,.044,.014,-.070),(.650,.055,.024,-.078),(.628,.078,.040,-.083),(.605,.098,.053,-.086),(.57,.109,.072,-.086),(.53,.111,.0855,-.082),(.49,.108,.083,-.075),(.46,.103,.075,-.068),(.44,.098,.068,-.063)],n=2.3,zc=-.008)
-torso0=lambda p:smin(BODY(p),np.minimum(seg(p,(.02,.640,-.034),(.106,.606,-.014),.031,.037),seg(p,(-.02,.640,-.034),(-.106,.606,-.014),.031,.037)),.028)
+BODY=Loft([(.668,.044,.024,-.060),(.650,.055,.033,-.070),(.628,.078,.045,-.079),(.605,.098,.053,-.086),(.57,.109,.072,-.086),(.53,.111,.0855,-.082),(.49,.108,.083,-.075),(.46,.103,.075,-.068),(.44,.098,.068,-.063)],n=2.3,zc=-.008)
+torso0=lambda p:smin(BODY(p),np.minimum(seg(p,(.02,.640,-.026),(.106,.606,-.014),.031,.037),seg(p,(-.02,.640,-.026),(-.106,.606,-.014),.031,.037)),.028)
 LE=UA+FA*.74                                  # 袖口位置
 DROP=lambda l:np.interp(l,[-.1,.06,UA-.03,UA+.05,LE],[0,.0,.020,.052,.098]).astype(np.float32)
 def sl_shape(q,off=0.):                       # 袖子橫斷面：上緣貼手臂，下緣往下垂
@@ -34,7 +32,7 @@ VN=lambda y:np.interp(y,[.545,.56,.60,.64,.672],[.024,.028,.040,.046,.046])
 def lapel(p,b): x,y,z=np.abs(p[...,0]),p[...,1],p[...,2]; w=VN(y); on=smax(np.abs(x-w-.0125)-.0135,np.abs(b-.003)-.0042,.002); return np.maximum(on,.40-y)
 def shirt(p):
     s0,b=sleeve0(p),cloth0(p); f=np.maximum(folds_body(p)*sm(-.02,.03,s0),folds_arm(p)*sm(.03,-.01,s0)); d=b+.0045*f-.0018; q=arm_tl(p); l=q[...,0]; cf=smax(np.abs(sl_shape(q,.0012))-.0042,np.abs(l-(LE-.022))-.024,.003); d=np.minimum(d,cf); d=np.maximum(d,-np.maximum(sl_shape(q,-.0065),LE-.13-l))
-    hole=np.maximum(np.abs(p[...,0])-VN(p[...,1]),-(p[...,2]+.045)); d=np.minimum(smax(d,-smax(hole,.50-p[...,1],.004),.003),lapel(p,b)); d=smax(d,-seg(p,(0,.78,-.034),(0,.60,-.026),.0415,.050),.004); d=np.maximum(d,np.minimum(.462-p[...,1],s0-.012)); return np.maximum(d,-np.maximum(BODY(p)+.012,p[...,1]-.50))
+    hole=np.maximum(np.abs(p[...,0])-VN(p[...,1]),-(p[...,2]+.045)); d=np.minimum(smax(d,-smax(hole,.50-p[...,1],.004),.003),lapel(p,b)); d=smax(d,-collar(p),.004); d=np.maximum(d,np.minimum(.462-p[...,1],s0-.012)); return np.maximum(d,-np.maximum(BODY(p)+.012,p[...,1]-.50))
 # ---- 裙 ----
 SK_=Loft([(.560,.1145,.0915,-.0905),(.52,.1165,.0945,-.088),(.485,.1155,.093,-.084),(.44,.121,.094,-.089),(.36,.136,.103,-.102),(.25,.158,.123,-.122),(.10,.193,.154,-.150),(-.10,.228,.188,-.185),(-.35,.262,.222,-.220),(-.60,.292,.252,-.252)],n=2.1,zc=-.002)
 ang=lambda p:np.arctan2(p[...,0],p[...,2]+.002)
@@ -44,7 +42,7 @@ HEM=lambda p:-.588+.045*np.clip(edge(ang(p),3.,3.2)-.55,0,1)*2
 OVER=lambda p:mix(.10,-.44,sm(.15,1.35,np.abs(ang(p)+.0)))+.36*(edge(ang(p),8.,4.2)-.5)   # 外層破布的下緣：前面短、兩側長
 def skirt0(p): return SK_(p)+(.0035+.0105*sm(.45,-.3,p[...,1]))*(pleats(p)-.35)
 def skirt(p):
-    y=p[...,1]; b=skirt0(p); d=np.maximum(np.maximum(b,HEM(p)-y),y-.556); d=np.maximum(d,-np.maximum(b+.0085,y-.40)); o=smax(np.abs(b-.0078)-.0044,OVER(p)-y,.002); return np.minimum(d,np.maximum(o,y-.52))*.85
+    y=p[...,1]; b=skirt0(p); d=np.maximum(np.maximum(b,HEM(p)-y),y-.556); q=np.stack([p[...,0],np.maximum(y,-.56),p[...,2]],-1); d=np.maximum(d,-np.maximum(np.where(y<-.55,SK_(q)+.0085,b+.0085),y-.40)); o=smax(np.abs(b-.0078)-.0044,OVER(p)-y,.002); return np.minimum(d,np.maximum(o,y-.52))*.85
 KN=np.float32([-.082,.519,0]); 
 def onskirt(pts,off=.0):  # 把 (x,y) 投到裙面前側
     out=[]
@@ -62,7 +60,7 @@ def legs(p): q=ax(p); return smin(smin(seg(q,HJ,KJ,.056,.032),seg(q,KJ,AJ,.032,.
 def boots(p):
     f=np.stack([np.abs(p[...,0])-.058-.06*np.clip(p[...,2],0,.2),p[...,1],p[...,2]],-1); sh=smin(seg(f,(0,-.566,-.034),(0,-.572,.04),.0255,.0265),seg(f,(0,-.572,.04),(0,-.568,.094),.0255,.0115),.02); op=ell(f,(0,-.545,-.014),(.0215,.022,.036)); return smax(smax(sh,-.5965-p[...,1],.004),-op,.004)
 # ---- 頭髮 ----
-FW=lambda y:np.interp(y,[.70,.76,.81,.85,.868,.882,.892],[.0515,.053,.0545,.047,.034,.012,-.02]).astype(np.float32)
+FW=lambda y:np.interp(y,[.70,.76,.81,.85,.868,.882,.892],[.0600,.0615,.0610,.0510,.036,.012,-.02]).astype(np.float32)
 def cap(p):
     x,y,z=p[...,0],p[...,1],p[...,2]; h=HEAD(p); a=np.arctan2(np.abs(x),z+.03); f=ridge(noise(a*3+y*26,np.sign(x)*2,z*12)); val=np.minimum(np.maximum(np.abs(x)-FW(y),(-z-.004)*1.),y-.728); vol=.0145+.008*sm(.03,.07,np.abs(x))*sm(.74,.80,y)*sm(.90,.84,y); part=.007*np.exp(-(x/.0035)**2)*(z>0); return smax(h-vol+.0026*f**2+part,-val,.007)
 CO=[(smooth_pts([(-.088,.922,.012),(-.060,.957,.026),(.0,.972,.028),(.060,.965,.020),(.094,.930,-.008)],24),.0265),(smooth_pts([(-.078,.925,-.045),(-.03,.968,-.040),(.035,.984,-.022),(.085,.965,-.012),(.098,.925,-.040)],24),.0265),(smooth_pts([(.018,.965,.0),(.055,.992,.012),(.090,.975,.004),(.080,.945,.022)],20),.017)]
@@ -98,7 +96,7 @@ def strand(P,w,thick=.30,n=22,c=(0,.75,-.02),end=1.):   # 自由懸垂的髮束�
     return np.float32(V),np.int32(F),np.float32(uv)
 def front(x,y,off=.005):   # 正面看過去 (x,y) 處，衣服與臉的最前緣
     z=np.linspace(-.04,.16,201).astype(np.float32); q=np.stack([np.full(201,x),np.full(201,y),z],-1).astype(np.float32); d=np.minimum(np.minimum(head(q),torso0(q)-.007),np.minimum(SK_(q)-.016+9*(y>.556),HEAD(q)-.004+9*(y<.72))); i=np.flatnonzero(d<off); return float(z[i[-1]]) if len(i) else -.0
-def hang(px,off=.005,z0=None): pts=smooth_pts([(*PX(*q),0) for q in px],14)[:,:2]; z=np.array([front(x,y,off) for x,y in pts]); from scipy.ndimage import maximum_filter1d,gaussian_filter1d; z=gaussian_filter1d(maximum_filter1d(z,3,mode='nearest'),1.1,mode='nearest'); return np.column_stack([pts,z])
+def hang(px,off=.005,z0=None): pts=smooth_pts([(*PX(*q),0) for q in px],14)[:,:2]; pts[:,0]*=1+.13*sm(.70,.74,pts[:,1])*sm(.89,.86,pts[:,1]); z=np.array([front(x,y,off) for x,y in pts]); from scipy.ndimage import maximum_filter1d,gaussian_filter1d; z=gaussian_filter1d(maximum_filter1d(z,3,mode='nearest'),1.1,mode='nearest'); return np.column_stack([pts,z])
 def hair():
     r=np.random.default_rng(5); J=lambda s:r.uniform(-s,s); L=[]
     for s in(1,-1):                                          # 中分往兩側梳、蓋過耳朵
@@ -108,7 +106,7 @@ def hair():
     for k in range(13): th=np.pi+(k-6)*.27; L.append(lock((th+J(.05),1.25),(th+J(.05),.0+J(.08)),.038,(.012,.022,.019),n=13,thick=.24))
     for px,w in [([(398,186),(352,250),(336,330),(337,410),(350,455),(318,520),(290,620),(280,700),(292,775)],.0075),([(388,190),(338,262),(326,350),(330,430),(318,520),(300,590),(304,660)],.0065),([(462,186),(478,230),(476,285)],.0042),([(384,196),(362,232),(352,276)],.0042),([(470,188),(505,262),(508,350),(497,430),(505,500),(514,570),(486,625),(480,670),(506,705)],.0070),([(476,196),(520,280),(521,380),(515,460),(530,540),(535,610),(520,650)],.0062)]: L.append(strand(hang(px),w,.38,26))
     for s in(1,-1):                                          # 耳前耳後垂到肩前的長束
-        for k,(x0,x1,ye,w) in enumerate([(.0665,.060,.545,.017),(.071,.078,.60,.019),(.074,.090,.655,.018),(.070,.068,.575,.014),(.073,.084,.632,.013)]):
+        for k,(x0,x1,ye,w) in enumerate([(.0715,.062,.545,.017),(.076,.079,.60,.019),(.079,.090,.655,.018),(.075,.069,.575,.014),(.078,.084,.632,.013)]):
             X=[(x0*s,.80-.01*k),(x0*s*1.02,.74),((x0*.6+x1*.4)*s,.69),(x1*s+J(.003),.645),(x1*s*1.02+J(.006),ye)]; P=[(x,y,max(front(x,y,.006),[.030,.026,.022,.028,.03][i]-.012*k%.03*0)) for i,(x,y) in enumerate(X)]; P[0]=(P[0][0],P[0][1],.018-.012*(k%3)); P[1]=(P[1][0],P[1][1],.020-.010*(k%3)); L.append(strand(P,w,.32,22))
     for ly,(n,w,yb,oz) in enumerate([(11,.026,.425,.0),(9,.028,.47,.008),(7,.026,.53,.014)]):   # 背後長髮三層
         for k in range(n):

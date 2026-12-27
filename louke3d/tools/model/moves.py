@@ -88,7 +88,7 @@ def export(G,out):
             c=np.abs(v-v[:1]).max()<1e-5; sa.append(dict(input=one if c else ta,output=g.acc(np.ascontiguousarray(v[[0,-1]] if c else v)),interpolation='LINEAR')); ch.append(dict(sampler=len(sa)-1,target=dict(node=i+1,path=path)))
         for i,b in enumerate(BN):
             if i: tr(i,'rotation',Q[:,i])
-            if b in('hips','lidL','lidR')+tuple(PROPB): tr(i,'translation',TT[:,i]*S0)
+            if b in('hips','lidL','lidR')+tuple(PROPB) or b[:2]=='sk': tr(i,'translation',TT[:,i]*S0)
             if b in PROPB: tr(i,'scale',np.repeat(SS[:,i,None],3,1))
         g.j['animations'].append(dict(name=nm,samplers=sa,channels=ch))
     g.save(out)

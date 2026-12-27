@@ -3,8 +3,16 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 
 // 已有全新建模的角色：pace 走路動作本身的前進速度（公尺／秒）、eye 眼睛高度（由上往下）、bow 行禮的名稱、skin 膚色亮度、rim 膚色邊光、lit 衣服受場景燈光的比例
-export const ACTORS = { afu: { pace: .636, eye: .2075, bow: '拱手行禮', skin: .62, rim: 1, lit: [.8, .8, .8] }, su: { pace: .451, eye: .1865, bow: '萬福禮', skin: .52, rim: .3, lit: [.28, .46, .5] } };
-const LABEL = { idle: '站立', walk: '走路', run: '跑步', wave: '揮手', carry: '端茶', sweep: '掃地', sit: '坐下', fight: '出拳踢腿', jump: '跳躍', hold: '抱琵琶', play: '彈琵琶', dance: '起舞', cry: '拭淚' };
+export const ACTORS = {
+  afu: { pace: 0.636, eye: 0.2075, bow: '拱手行禮', skin: 0.62, rim: 1, lit: [.8, .8, .8] },
+  su: { pace: 0.451, eye: 0.1865, bow: '萬福禮', skin: 0.52, rim: 0.3, lit: [.28, .46, .5] },
+  shen: { pace: 0.569, eye: 0.1865, bow: '抱拳', skin: 0.52, rim: 0.3, lit: [.5, .55, .55] },
+  ye: { pace: 0.436, eye: 0.1865, bow: '萬福禮', skin: 0.52, rim: 0.3, lit: [.42, .46, .46] },
+  qin: { pace: 0.41, eye: 0.1865, bow: '萬福禮', skin: 0.52, rim: 0.3, lit: [.5, .5, .5] },
+  wang: { pace: 0.451, eye: 0.1865, bow: '萬福禮', skin: 0.52, rim: 0.3, lit: [.5, .5, .48] },
+  yagu: { pace: 0.444, eye: 0.1865, bow: '萬福禮', skin: 0.52, rim: 0.3, lit: [.42, .46, .5] }
+};
+const LABEL = { idle: '站立', walk: '走路', run: '跑步', wave: '揮手', carry: '端茶', sweep: '掃地', sit: '坐下', fight: '出拳踢腿', jump: '跳躍', hold: '抱琵琶', play: '彈琵琶', dance: '起舞', cry: '拭淚', guard: '持劍戒備', slash: '揮劍', kick: '飛踢', cross: '抱胸', show: '捧繡繃', sew: '刺繡', grope: '摸索前行', listen: '側耳聽', carry2: '提刀拎蒜', chop: '剁菜', scold: '叉腰罵人', laugh: '捧腹大笑', read: '讀信', worry: '焦急張望', beg: '合掌懇求', write: '寫字', show2: '舉紙', sign: '比手語', fear: '害怕退縮' };
 // 立繪式打光：左上主光、右側冷色邊光，乘在貼圖自發光上，任何場景都看得清楚
 const key = (m, k, r = 1) => { m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
     { float kd = dot(normal, normalize(vec3(-.62, .5, .6))), rim = pow(1. - max(0., dot(normal, normalize(vViewPosition))), 3.) * smoothstep(-.1, .7, normal.x);
@@ -18,7 +26,7 @@ async function build(id) {
   const g = await new GLTFLoader().register(texPlugin).loadAsync(`models/${id}.glb`), group = new THREE.Group(), body = g.scene, mats = [], U = {}; let tris = 0;
   group.add(body); for (const k of ['uFake', 'uWire', 'uFoot', 'uSelf']) U[k] = { value: 0 };
   body.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; mats.push(o.material); o.material.emissiveMap = o.material.map; key(o.material, o.material.name === 'skin' ? ACTORS[id].skin : 1, o.material.name === 'skin' ? ACTORS[id].rim : 1); if (o.material.name === 'skin') o.material.color.setRGB(.7, .55, .42); else o.material.color.setRGB(...ACTORS[id].lit); tris += o.geometry.index.count / 3; } });
-  const bones = []; body.traverse(o => { if (o.isBone && o.parent?.isBone && !/^(tray|broom|stool|pipa|lid|hips)/.test(o.name)) bones.push(o); });
+  const bones = []; body.traverse(o => { if (o.isBone && o.parent?.isBone && !/^(tray|broom|stool|pipa|sword|hoop|needle|cleaver|garlic|block|letter|paper|pen|lid|hips)/.test(o.name)) bones.push(o); });
   const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(bones.length * 6), 3)); const lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xffa040, depthTest: false })); lines.frustumCulled = false; lines.renderOrder = 9; lines.visible = false; group.add(lines);
   const mix = new THREE.AnimationMixer(body), acts = Object.fromEntries(g.animations.map(c => [c.name, mix.clipAction(c)])), v = new THREE.Vector3(); let now = null, walk = 0;
   const a = {

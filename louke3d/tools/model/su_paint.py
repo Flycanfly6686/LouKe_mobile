@@ -7,10 +7,10 @@ def face_map():
     eye=E(370,309,38,25)|E(485,306,37,25); brow=box(346,266,404,292)|box(448,264,506,290); mark=E(426,252,27,22); feat=eye|brow|mark|box(396,362,458,398)|box(384,404,470,446)
     oval=E(427,350,96,150); bl=cv2.GaussianBlur(L,(0,0),9); hair=(L<bl-.07)|(L<.42); hair=cv2.dilate((hair&~feat).astype(np.uint8),np.ones((7,7)))>0; hair&=~feat; bad=hair|~oval
     ok=~bad; sk=np.median(im[ok&~feat],0); from scipy import ndimage as nd; ix=nd.distance_transform_edt(bad,return_distances=False,return_indices=True); f=im[ix[0],ix[1]]; soft=cv2.GaussianBlur(f,(0,0),12); k=cv2.GaussianBlur(bad.astype(np.float32),(0,0),3)[...,None]; f=f*(1-k)+soft*k
-    m=(ok&~feat).astype(np.float32); lo=cv2.GaussianBlur(f*m[...,None],(0,0),32)/np.maximum(cv2.GaussianBlur(m,(0,0),32),.02)[...,None]; g=f/np.maximum(lo,.05)*sk; f=f*.3+g*.7; mk=cv2.GaussianBlur(E(427,352,92,142).astype(np.float32),(0,0),8); return f,mk,sk
+    m=(ok&~feat).astype(np.float32); lo=cv2.GaussianBlur(f*m[...,None],(0,0),32)/np.maximum(cv2.GaussianBlur(m,(0,0),32),.02)[...,None]; g=f/np.maximum(lo,.05)*sk; f=f*.3+g*.7; nk=cv2.GaussianBlur((E(427,350,24,62)).astype(np.float32),(0,0),9)[...,None]*.45; f=f*(1-nk)+cv2.GaussianBlur(f,(0,0),14)*nk; mk=cv2.GaussianBlur(E(427,352,98,142).astype(np.float32),(0,0),8); return f,mk,sk
 FM,FK,SK=face_map(); _s=np.float32([.90,.97,1.])*.80; SK=SK*_s; FM=FM*_s
-def art_xy(p): return 427+p[:,0]*1664,(1-p[:,1])*1664
-K.SK=SK; K.FS=cv2.GaussianBlur(FM,(0,0),6); K.art_xy=art_xy; K.over=shirt; K.eye=(.0343,.8135); K.lidw,K.lidh=.0225,.0125
+def art_xy(p): return 427+p[:,0]/WX*1664,(1-p[:,1])*1664
+K.SK=SK; K.FS=cv2.GaussianBlur(FM,(0,0),6); K.art_xy=art_xy; K.over=shirt; K.eye=(.0343*WX,.8135); K.lidw,K.lidh=.0225,.0125
 HC=col(30,31,35)
 def skin_head(p,n):
     x,y,z=p.T; b=K.SK*(.92+.14*brush(p)); X,Y=art_xy(p); f=sample(FM,X,Y); k=(sample(FK,X,Y)[:,0]*sm(.10,.42,n[:,2])*(z>0))[:,None]; c=b*(1-k)+f*k; c=c*(.42+.58*ao(p,n,[head,cap,shirt],1.1)); ne=sm(.72,.68,y)[:,None]; c=c*(1-.14*ne)
