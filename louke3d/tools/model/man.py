@@ -43,8 +43,15 @@ def basics(g):
         for k,s in(('L',1),('R',-1)): q['w'+k]=(s*.118,-.042+lp+.0015*b,.185); q['p'+k]=(s*.95,-.1,-.6); q['h'+k]=((-s*.22,-.16,1),(s*.15,1,.12)); q['c'+k]=.26; q['th'+k]=.2
         return q
     def kneel(t,b=0.,low=0.): return dict(hp=(0,-.350-.040*low,-.02-.155*low),hr=E3(4*low),sp=E3(4+.7*b),ch=E3(4-b),nk=E3(5),hd=E3(4),bl=blink(t,.2,.6),aL=(.072,-.552,-.350),aR=(-.072,-.552,-.350),tL=158,tR=158,oL=-6,oR=-6,mL=(.12,-.8,1.),mR=(-.12,-.8,1.),yL=2,yR=2)
+    REL={}
+    def wrist(q,k,q0,q1,a,key):   # 手腕改用「相對前臂」內插，避免前臂繞遠路翻一圈
+        from scipy.spatial.transform import Rotation as Ro,Slerp; f,h=N.BI['fore'+k],N.BI['hand'+k]
+        if key not in REL: REL[key]=Slerp([0,1],Ro.from_matrix([(lambda R:R[f].T@R[h])(N.solve(x)[3]) for x in(q0,q1)]))
+        q.pop('h'+k,None); q['g'+k]=REL[key](np.clip(a,0,1)).as_matrix(); return q
     def sweat(t):   # 右手背抹額
-        a=E((0,0),(.18,1),(.82,1),(1,0))(t); w=np.sin(2*np.pi*t*3)*sm(.2,.3,t)*sm(.8,.7,t); q=N.idle(t); hk=cf.get('face',0.); q['wR']=mx(q['wR'],(-.105+.030*w,.800+hk,.120),a)+A([-.10,0,.06])*4*a*(1-a)*.6; q['pR']=mx(q['pR'],(-.9,-.55,.05),a); q['hR']=hm(q['hR'],((.93,.25,.05),(-.10,.30,-.95)),a); q['cR']=q['cR']*(1-a)+.30*a; q.update(sp=E3(3*a),hd=E3(4*a+2,4*a,-6*a),bl=1. if .30<t<.72 else blink(t,.12,.9)); return q
+        a=E((0,0),(.18,1),(.82,1),(1,0))(t); w=np.sin(2*np.pi*t*3)*sm(.2,.3,t)*sm(.8,.7,t); q=N.idle(t); hk=cf.get('face',0.); q['wR']=mx(q['wR'],(-.105+.030*w,.800+hk,.120),a)+A([-.10,0,.06])*4*a*(1-a)*.6; q['pR']=mx(q['pR'],(-.9,-.55,.05),a); q['hR']=hm(q['hR'],((.93,.25,.05),(-.10,.30,-.95)),a); q['cR']=q['cR']*(1-a)+.30*a; q.update(sp=E3(3*a),hd=E3(4*a+2,4*a,-6*a),bl=1. if .30<t<.72 else blink(t,.12,.9))
+        if 'sweat' not in REL and 0<t: q0=N.idle(0); wrist({},'R',q0,dict(q0,sp=E3(3),wR=(-.105,.800+hk,.120),pR=(-.9,-.55,.05),hR=((.93,.25,.05),(-.10,.30,-.95))),0,'sweat')
+        return wrist(q,'R',None,None,a,'sweat') if 0<t else q
     N.__dict__.update(gong=gong,sit=sit,kneel=kneel,sweat=sweat); return N
 bx=lambda p,c,h,r=.002:np.linalg.norm(np.maximum(np.abs(p-np.float32(c))-np.float32(h),0),axis=-1)+np.minimum((np.abs(p-np.float32(c))-np.float32(h)).max(-1),0)-r   # 圓角方塊
 def script(x,y,seed=0,cw=.0165,ch=.0125,n=4,w=.0008):   # 潦草字跡（不是真的字）：cw 行距、ch 字高；回傳濃淡與所在行、字

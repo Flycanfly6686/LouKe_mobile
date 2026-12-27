@@ -31,7 +31,7 @@ GW.setup(globals(),hair=(('beard','head',np.float32([0,.715,.062]),'front'),),pr
 S0=1.05; STOOP=7
 FA_=1.22
 def fan_(p):   # 摺扇：支點在原點，扇面朝 +z、往 +y 展開
-    x,y,z=p[...,0],p[...,1],p[...,2]; r=np.hypot(x,y); a=np.arctan2(x,y); n=20; z0=.0055*(2*np.abs(((a+FA_)/(2*FA_)*n)%1-.5)-.5)*sm(.07,.12,r); leaf_=np.maximum(np.maximum(np.abs(z-z0)-.0013,np.abs(a)*r-FA_*r),np.maximum(.095-r,r-.235)); k=((a+FA_)/(2*FA_)*n); da=(k-np.round(k))*(2*FA_)/n; rb=np.maximum(np.maximum(np.abs(da)*r-.0030,np.abs(z)-.0018),np.maximum(-r+.004,r-.105)); rb=np.maximum(rb,(np.abs(a)-FA_-.03)*r)
+    x,y,z=p[...,0],p[...,1],p[...,2]; r=np.hypot(x,y); a=np.arctan2(x,y); n=20; z0=.0030*(2*np.abs(((a+FA_)/(2*FA_)*n)%1-.5)-.5)*sm(.07,.12,r); leaf_=np.maximum(np.maximum(np.abs(z-z0)-.0013,np.abs(a)*r-FA_*r),np.maximum(.095-r,r-.235)); k=((a+FA_)/(2*FA_)*n); da=(k-np.round(k))*(2*FA_)/n; rb=np.maximum(np.maximum(np.abs(da)*r-.0030,np.abs(z)-.0018),np.maximum(-r+.004,r-.105)); rb=np.maximum(rb,(np.abs(a)-FA_-.03)*r)
     g=np.minimum(seg(p,(0,-.018,0),(np.sin(FA_)*.238,np.cos(FA_)*.238,0),.0046,.0052),seg(p,(0,-.018,0),(-np.sin(FA_)*.238,np.cos(FA_)*.238,0),.0046,.0052)); return np.minimum(np.minimum(leaf_,rb),np.minimum(g,np.maximum(r-.0060,np.abs(z)-.0065)))*.85
 def clap(p): return np.minimum(bx(p,(0,0,.0075),(.0165,.105,.0052),.0015),bx(p,(0,.004,-.0065),(.0165,.105,.0052),.0015))
 def props():
@@ -45,12 +45,12 @@ def moves(g):
     def fan(q,k='L',up=1.):   # 手捏扇骨，扇面往拇指側展開
         o,(d,n,t)=N.grip(q,k,.030,.058,.016); Y=t*up; Z=-n if True else n; q['fan']=(o,np.stack([np.cross(Y,Z),Y,Z],1)); return q
     def clp(q): o,(d,n,t)=N.grip(q,'R',.060,.052,.022); q['clap']=(o,np.stack([np.cross(t,d),t,d],1)); return q
-    LF=dict(wL=(.175,.440,.215),pL=(.7,-.7,-.3),hL=((-.55,.10,.80),(.62,-.35,.66)),cL=.70,thL=.50)
+    LF=dict(wL=(.175,.440,.215),pL=(.7,-.7,-.3),hL=((-.84,.16,.42),(.40,.02,.92)),cL=.70,thL=.50)
     RC=dict(wR=(-.110,.350,.190),pR=(-.85,-.45,-.3),hR=((.70,-.15,.68),(-.40,.72,.55)),cR=.85,thR=.6)
     def show(t):   # 展扇持醒木（原畫姿勢）
         b=s_(t*2); q=N.idle(t); q.update(LF,**RC); f=8*np.sin(2*np.pi*t*3)*sm(.0,.1,t)*sm(1,.9,t); q['hL']=(ry(np.radians(f))@A(q['hL'][0]),ry(np.radians(f))@A(q['hL'][1])); q['wL']=A(q['wL'])+[0,.002*b,0]; q['hd']=E3(2+.6*b,6*s_(t),2); return clp(fan(q))
     def tell(t):   # 說書：拍醒木、比劃、合掌故事收尾
-        hit=E((0,0),(.05,1),(.10,1),(.135,0),(.44,0),(.50,1),(.54,1),(.575,0),(1,0))(t); w=E((0,0),(.15,0),(.26,1),(.40,1),(.48,0),(.62,0),(.72,-1),(.88,-1),(.97,0),(1,0))(t); j=np.sin(2*np.pi*t*7)*(1-hit); q=N.idle(t); q.update(LF,**RC); q['wR']=mx((-.105,.330,.225),(-.150,.560,.235),hit); q['hR']=hm(((.62,-.10,.78),(-.30,.90,.30)),((.45,.40,.80),(-.45,.80,-.20)),hit); q['wL']=A((.175,.430,.215))+A([.040*w,.060*abs(w),.035*w]); q['hL']=hm(LF['hL'],((-.10,.35,.92),(.85,-.30,.20)),max(w,0)); q['pL']=(.7,-.7,-.3); q.update(sp=E3(4-3*hit,3*w),ch=E3(3-3*hit+.5*j,6*w),nk=E3(4),hd=E3(1-5*hit+1.2*j,14*w,4*w),bl=blink(t,.14,.42,.58,.85)); return clp(fan(q))
+        hit=E((0,0),(.05,1),(.10,1),(.135,0),(.44,0),(.50,1),(.54,1),(.575,0),(1,0))(t); w=E((0,0),(.15,0),(.26,1),(.40,1),(.48,0),(.62,0),(.72,-1),(.88,-1),(.97,0),(1,0))(t); j=np.sin(2*np.pi*t*7)*(1-hit); q=N.idle(t); q.update(LF,**RC); q['wR']=mx((-.105,.330,.225),(-.150,.560,.235),hit); q['hR']=hm(((.62,-.10,.78),(-.30,.90,.30)),((.45,.40,.80),(-.45,.80,-.20)),hit); q['wL']=A((.175,.430,.215))+A([.040*w,.060*abs(w),.035*w]); q['hL']=hm(LF['hL'],((-.45,.30,.80),(.70,-.12,.62)),max(w,0)); q['pL']=(.7,-.7,-.3); q.update(sp=E3(4-3*hit,3*w),ch=E3(3-3*hit+.5*j,6*w),nk=E3(4),hd=E3(1-5*hit+1.2*j,14*w,4*w),bl=blink(t,.14,.42,.58,.85)); return clp(fan(q))
     def stroke(t):   # 捋鬚沉吟
         a=E((0,0),(.16,1),(.86,1),(1,0))(t); u=(np.clip((t-.16)/.70,0,1)*3)%1; dn=E((0,0),(.12,0),(.72,1),(.88,.5),(1,0))(u); q=N.idle(t); r=dict(q); r.update(wR=(-.082,.612-.100*dn,.158+.014*dn),pR=(-.9,-.6,-.05),hR=((.92,.30,.05),(-.12,.28,.95)),cR=.55+.12*dn,thR=.55); N.lerp(q,r,a); q.update(nk=E3(4-2*a),hd=E3(2-6*a+3*dn*a,5*a,4*a),bl=max(.5*a,blink(t,.1,.45,.9))); return q
     def laugh(t):   # 呵呵笑
