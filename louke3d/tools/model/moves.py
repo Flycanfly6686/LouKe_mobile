@@ -71,8 +71,8 @@ def assemble(pk):
     for g in('skin','cloth'):
         nm,P,F,N,uv,vp,img=D[g]; W=np.zeros((len(P),len(BN)),np.float32)
         for i,k in enumerate(nm): m=vp==i; W[m]=weights(k,P[m])
-        G.append((g,P,F,N,uv,*top4(W),img))
-    V_,F,N,U,T=D['hair']; G.append(('hair',V_,F,N,U,*top4(weights('hair',V_)),T)); (P,F,N,uv,vp,img),own=props(); W=np.zeros((len(P),len(BN)),np.float32)
+        G.append((g,big(P,W),F,N,uv,*top4(W),img))
+    V_,F,N,U,T=D['hair']; W=weights('hair',V_); G.append(('hair',big(V_,W),F,N,U,*top4(W),T)); (P,F,N,uv,vp,img),own=props(); W=np.zeros((len(P),len(BN)),np.float32)
     for i,k in enumerate(own): m=vp==i; W[m]=weights(k,P[m])
     off=np.float32([[0,0,0]]); sb=np.isin(vp,[i for i,k in enumerate(own) if k=='stool']); P=P.copy(); P[sb]+=V(0,-.6,0); G.append(('props',P,F,N,uv,*top4(W),img)); return G
 def export(G,out):

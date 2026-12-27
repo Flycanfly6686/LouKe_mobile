@@ -14,10 +14,12 @@ DEF=dict(ex=.0345,wx=1.,hw=((.70,1.2),(.735,1.15),(.7505,1.1),(.79,1.06),(.865,1
  ytop=.365,hem=-.588,rag=.02,pleat=1.,npl=19,over=None,fs=2.3,jhem=None,jrag=.01,
  rs=(.012,.034,.0445,.046,.0455,.045),ds=(0,.0,.018,.044,.075),le=.74,cuff=(.022,.0042),
  XR=[(.675,.044),(.655,.042),(.59,-.012),(.36,-.105)],XL=[(.675,.044),(.655,.042),(.59,.012)],lw=.034,iw=0.,yv=.55,
- bands=(),tails=(),knot=None,boot=None,FW=[(.70,.0600),(.76,.0615),(.81,.0610),(.85,.0510),(.868,.036),(.882,.012),(.892,-.02)],capvol=.0145,capside=1.,part=True,caplo=.728)
+ bands=(),tails=(),knot=None,boot=None,FW=[(.70,.0600),(.76,.0615),(.81,.0610),(.85,.0510),(.868,.036),(.882,.012),(.892,-.02)],capvol=.0145,capside=1.,part=True,caplo=.728,male=0.,lm=None,ft=1.,trs=None)
 HJ,KJ,AJ=np.float32([.054,.15,-.006]),np.float32([.058,-.20,.004]),np.float32([.058,-.535,-.014])
+def lm_fy(m):   # 由原畫五官位置推出臉上各高度；m：眼、鼻尖、鼻底、嘴、下巴的 px
+    e=np.mean(np.float32(m['eyes']),0); c=np.float32(m['chin']); L=np.linalg.norm(c-e); a=(c-e)/L; h=lambda k:float(.8137-.1082*((np.float32(m[k])-e)@a)/L); return ([.60,.7055,h('mouth'),h('base'),h('tip'),.8137,1.],[.60,.7055,.7446,.7600,.7690,.8137,1.])
 def setup(**k):
-    global S,HEAD,BODY,SK_,LE,SHX; S=SimpleNamespace(**{**DEF,**k}); body.set_arm(S.sh,S.ua,S.fa,S.slim); H0=head_loft(S.hw); HEAD=lambda p,off=0:mix(H0(p,off),ell(p,(0,.85,-.0155),(.0745*float(np.interp(.89,*zip(*S.hw))),.0965,.0915)),sm(.872,.897,p[...,1])); body.set_head(HEAD,(0,.82,-.015)); globals().update({a:b for a,b in vars(body).items() if a[:2]!='__'})
+    global S,HEAD,BODY,SK_,LE,SHX; S=SimpleNamespace(**{**DEF,**k}); S.fy=lm_fy(S.lm) if S.lm else None; body.set_arm(S.sh,S.ua,S.fa,S.slim); H0=head_loft(S.hw); HEAD=lambda p,off=0:mix(H0(p,off),ell(p,(0,.85,-.0155),(.0745*float(np.interp(.89,*zip(*S.hw))),.0965,.0915)),sm(.872,.897,p[...,1])); body.set_head(HEAD,(0,.82,-.015)); globals().update({a:b for a,b in vars(body).items() if a[:2]!='__'})
     S.body=[(y,w,a+.011*float(sm(.62,.665,y)),b+.011*float(sm(.62,.665,y))) for y,w,a,b in S.body]
     BODY=Loft(S.body,n=2.3,zc=-.008); SK_=Loft(S.skirt,n=2.15,zc=-.002); LE=UA+FA*S.le; return S
 tab=lambda T,y:np.interp(y,*map(list,zip(*sorted(T)))).astype(np.float32)
@@ -25,7 +27,7 @@ tab=lambda T,y:np.interp(y,*map(list,zip(*sorted(T)))).astype(np.float32)
 def EAR(p):
     q=np.stack([np.abs(p[...,0])-.0685*float(np.interp(.79,*zip(*S.hw))),p[...,1]-.786,p[...,2]+.020],-1)/.86; c,s=np.cos(.45),np.sin(.45); a=np.stack([q[...,0]*c+q[...,2]*s,q[...,1]-.25*q[...,2],-q[...,0]*s+q[...,2]*c],-1)
     return smax(smin(ell(a,(.004,0,0),(.0085,.0275,.0165)),ell(a,(.002,-.022,.004),(.006,.009,.008)),.006),-ell(a,(.0125,.003,.002),(.0085,.0185,.0095)),.004)*.86
-def skull(p): return HEAD(p,face_dz(p,S.ex*S.wx,S.nose,S.cheek))
+def skull(p): return HEAD(p,face_dz(p,S.ex*S.wx,S.nose,S.cheek,S.fy,S.male))
 def head(p):
     x,y,z=p[...,0],p[...,1],p[...,2]; d=skull(p); r0,r1=S.neck
     if S.plump: d=smin(d,np.minimum(ell(p,(.036,.757,.026),(.030,.026,.036)),ell(p,(-.036,.757,.026),(.030,.026,.036)))+.004*(1-S.plump),.022)
@@ -104,7 +106,14 @@ def belt(p):
 # ---- 腿與鞋 ----
 ax=lambda p:np.stack([np.abs(p[...,0]),p[...,1],p[...,2]],-1)
 def legs(p): q=ax(p); return smin(smin(seg(q,HJ,KJ,.056,.034),seg(q,KJ,AJ,.034,.025),.02),ell(p,(0,.175,-.008),(.108,.08,.078)),.03)
+def folds_leg(p): q=ax(p); y=q[...,1]; a=np.arctan2(q[...,0]-.058,q[...,2]); s=np.sign(p[...,0])*2; f=ridge(noise(y*30+np.sin(a+s)*1.6,np.cos(a)*1.2+s,np.sin(a)))**3; v=ridge(noise(a*2.2+s,y*4,9.))**4; return np.clip(f*(np.exp(-((y+.2)/.07)**2)*.8+sm(S.trs[3]+.13,S.trs[3]+.03,y)*getattr(S,'tf',1.))+v*.7*sm(-.42,-.25,y),0,1)
+LHEM=lambda p:S.trs[3]+S.trs[4]*(edge(ang(ax(p)-np.float32([.058,0,0])),4.,3.)-.5)*2
+def trousers(p):   # 長褲：trs＝(大腿, 膝, 褲腳半徑, 褲腳高度, 破邊)
+    q=ax(p); a,b,c,h,_=S.trs; B=KJ+(AJ-KJ)*((KJ[1]-h)/(KJ[1]-AJ[1])); d=smin(seg(q,HJ,KJ,a,b),seg(q,KJ,B-np.float32([0,.05,0]),b,c),.03); d=smin(d,ell(p,(0,.175,-.008),(.052+a,.085,.028+a*.85)),.03)+.005*folds_leg(p)-.002; in_=np.maximum(d+.006,q[...,1]-h-.07); return np.maximum(np.maximum(d,LHEM(p)-q[...,1]),-in_)
 def boots(p):
+    if S.ft!=1: o=np.float32([.058,-.5965,-.012]); q=np.where(p[...,:1]<0,-1.,1.)*np.float32([1,0,0])+np.float32([0,1,1]); return boots_((np.float32((p*q-o)/S.ft)+o)*q)*S.ft
+    return boots_(p)
+def boots_(p):
     f=np.stack([np.abs(p[...,0])-.058-.06*np.clip(p[...,2],0,.2),p[...,1],p[...,2]],-1); sh=smin(seg(f,(0,-.566,-.034),(0,-.572,.04),.0255,.0265),seg(f,(0,-.572,.04),(0,-.571,.088),.0255,.0165),.02)
     if S.boot is None: return smax(smax(sh,-.5965-p[...,1],.004),-ell(f,(0,-.545,-.014),(.0215,.022,.036)),.004)
     q=ax(p); r=np.interp(q[...,1],[-.55,-.48,-.38,S.boot],[.030,.030,.040,.044]).astype(np.float32); ctr=KJ+(AJ-KJ)*((KJ[1]-q[...,1])/(KJ[1]-AJ[1]))[...,None]; sf=np.maximum(np.maximum(np.hypot(q[...,0]-ctr[...,0],q[...,2]-ctr[...,2]+.004)-r-.002*ridge(noise(q[...,0]*20,q[...,1]*34,q[...,2]*20))**2,q[...,1]-S.boot),-.56-q[...,1]); d=smin(sh,sf,.012); return smax(d,-.5965-p[...,1],.004)
@@ -163,4 +172,4 @@ class Hair:
             o+=len(v)
         V,F,U,Kc=map(np.concatenate,(V,F,U,Kc)); W['head']=1-sum(W.values()) if W else np.ones(n,np.float32); s.W=W; return V.astype(np.float32),F.astype(np.int32),vnormals(V,F),np.stack([(Kc+.04+U[:,0]*.92)/8,U[:,1]*.98+.01],-1).astype(np.float32)
 def std_parts(bound=.46,**x):
-    R=dict(head=(head,(-.12,.44,-.13),(.12,.96,.11),.0020,26000),shirt=(shirt,(-bound,.13 if S.jhem is None else S.jhem-.03,-.21),(bound,.69,.21),.0029,44000),skirt=(skirt,(-.36,-.62,-.32),(.36,S.ytop+.03,.32),.0046,44000),belt=(belt,(-.24,-.36,-.22),(.24,.58,.32),.0027,18000),legs=(legs,(-.13,-.60,-.10),(.13,.27,.09),.005,4000),boots=(boots,(-.12,-.605,-.085),(.12,(S.boot or -.53)+.02,.12),.0024,8000),cap=(cap,(-.12,.70,-.14),(.12,.98,.11),.0026,10000)); R.update(x); return {k:v for k,v in R.items() if v}
+    R=dict(head=(head,(-.12,.44,-.13),(.12,.96,.11),.0020,26000),shirt=(shirt,(-bound,.13 if S.jhem is None else S.jhem-.03,-.21),(bound,.69,.21),.0029,44000),skirt=(skirt,(-.36,-.62,-.32),(.36,S.ytop+.03,.32),.0046,44000),belt=(belt,(-.24,-.36,-.22),(.24,.58,.32),.0027,18000),legs=(legs,(-.13,-.60,-.10),(.13,.27,.09),.005,4000),boots=(boots,(-.12,-.605,-.085-.05*(S.ft-1)),(.12,(S.boot or -.53)+.02,.12+.1*(S.ft-1)),.0024,8000),cap=(cap,(-.12,.70,-.14),(.12,.98,.11),.0026,10000),trousers=(trousers,(-.15,S.trs[3]-.03,-.13),(.15,.27,.12),.0036,16000) if S.trs else None); R.update(x); return {k:v for k,v in R.items() if v}

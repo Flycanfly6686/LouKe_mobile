@@ -4,9 +4,16 @@ import gown
 from paintkit import *
 from scipy import ndimage as nd
 _A=None
+def rect(img,lm,ex,fy,mirror=None):   # 原畫的臉 → 正面、左右對稱的標準位置（薄板樣條）；mirror(X,Y)：這範圍改用另一側鏡射
+    from scipy.interpolate import RBFInterpolator; im=cv2.imread(ART+img,-1).astype(np.float32); a=im[...,3:]/255; im=im[...,:3]*a+60*(1-a); u=2.6e-4; W,H=900,1000; (eR,eL),m=lm['eyes'],lm; my,by,ty=fy[0][2:5]; E0=np.mean(np.float32(m['eyes']),0); C0_=np.float32(m['chin']); L0=np.linalg.norm(C0_-E0); ax0=(C0_-E0)/L0; k0=.1082/L0; mr,mc_,ml=[np.float32(m[k]) for k in('mouthR','mouth','mouthL')]; mw=m.get('mw',float(np.linalg.norm(ml-mr))*k0/2); cy=lambda q:my-float((q-mc_)@ax0)*k0; T=[(-ex,.8137),(ex,.8137),(0,ty),(0,by),(-mw,cy(mr)),(0,my),(mw,cy(ml)),(0,.7055)]; A=[eR,eL,m['tip'],m['base'],m['mouthR'],m['mouth'],m['mouthL'],m['chin']]
+    for ax_,ay,X,Y in m.get('add',()): A.append((ax_,ay)); T.append((X,Y))
+    f=RBFInterpolator(np.float64(T)*100,np.float64(A),kernel='thin_plate_spline',smoothing=m.get('sm',.02)); gx,gy=np.meshgrid(np.arange(0,W+1,20),np.arange(0,H+1,20)); q=f(np.stack([(gx.ravel()-450)*u,.8137-(gy.ravel()-520)*u],1)*100).reshape(gx.shape+(2,)).astype(np.float32); y,x=np.mgrid[0:H,0:W].astype(np.float32); M=cv2.remap(q,x/20,y/20,cv2.INTER_CUBIC); o=cv2.remap(im,M[...,0],M[...,1],cv2.INTER_CUBIC,borderValue=(60,60,60)).clip(0,255)
+    if mirror is not None: k=mirror((x-450)*u,.8137-(y-520)*u)[...,None]; o=o*(1-k)+o[:,::-1][:,np.r_[W-1,0:W-1]]*k
+    return o
+MU=lambda k,X,Y,a,b:(k,450+X/2.6e-4,520+(.8137-Y)/2.6e-4,a/2.6e-4,b/2.6e-4) if k=='E' else (k,450+X/2.6e-4,520+(.8137-b)/2.6e-4,450+a/2.6e-4,520+(.8137-Y)/2.6e-4)   # 立繪單位 → 標準臉圖 px：('E',x,y,rx,ry) 或 ('B',x0,y0,x1,y1)
 def art_map(img,cx,ey,u,feat,oval,bad=(),keep=False,light=False,skin=(196,160,136),fade=(.0625,.0880),mix_=.7):
     """臉取自原畫：feat 五官範圍（不當成頭髮）、oval 臉的範圍、bad 一定要補掉的範圍；補掉髮絲並去掉大面積明暗"""
-    im=cv2.imread(ART+img,-1).astype(np.float32)[:,:,:3]/255; h,w=im.shape[:2]; y,x=np.mgrid[0:h,0:w]; L=im@np.float32([.114,.587,.299]); sh=lambda q:((x-q[1])/q[3])**2+((y-q[2])/q[4])**2<1 if q[0]=='E' else (x>q[1])&(x<q[3])&(y>q[2])&(y<q[4])
+    im=(cv2.imread(ART+img,-1) if isinstance(img,str) else img).astype(np.float32)[:,:,:3]/255; h,w=im.shape[:2]; y,x=np.mgrid[0:h,0:w]; L=im@np.float32([.114,.587,.299]); sh=lambda q:((x-q[1])/q[3])**2+((y-q[2])/q[4])**2<1 if q[0]=='E' else (x>q[1])&(x<q[3])&(y>q[2])&(y<q[4])
     F=np.any([sh(q) for q in feat],0)&(not keep); ov=sh(('E',)+oval); med=np.median(L[ov&~F]); bl=cv2.GaussianBlur(L,(0,0),9); hair=(L<bl-.055)|(L<med*.45)
     if light: hair|=L>bl+.05
     if keep: hair[:]=False
@@ -15,7 +22,11 @@ def art_map(img,cx,ey,u,feat,oval,bad=(),keep=False,light=False,skin=(196,160,13
     B=hair|~ov; ok=~B; sk=np.percentile(im[ok&~F],72 if keep else 50,axis=0); ix=nd.distance_transform_edt(B,return_distances=False,return_indices=True); f=im[ix[0],ix[1]]; soft=cv2.GaussianBlur(f,(0,0),12); k=cv2.GaussianBlur(B.astype(np.float32),(0,0),3)[...,None]; f=f*(1-k)+soft*k
     m=(ok&~F).astype(np.float32); lo=cv2.GaussianBlur(f*m[...,None],(0,0),32)/np.maximum(cv2.GaussianBlur(m,(0,0),32),.02)[...,None]; g=f/np.maximum(lo,.05)*sk; f=f*(1-mix_)+g*mix_; mk=cv2.GaussianBlur(sh(('E',cx,ey+(.8137-.8020)/u,fade[0]/u,fade[1]/u)).astype(np.float32),(0,0),9); T=col(*skin); return np.clip(f*T/sk,0,1.1),mk,T
 def setup(g,face,cols,extra=None,patches=(),hc=(30,31,35),wx=1.,size=2560,dens={},cut=.80,gloss=1.):
-    global _A; cx,ey,u=g['EXY']; FM,FK,SK=art_map(face.pop('img'),cx,ey,u,**face); _A=SimpleNamespace(FM=FM,FK=FK,c={k:col(*v) if not isinstance(v,(int,float)) else v for k,v in cols.items()},extra=extra,patches=patches,head=g['PARTS']['head'][0],cap=g['PARTS']['cap'][0],bun=g.get('bun',gown.cap),bung=g.get('bung'))
+    global _A
+    if gown.S.lm:   # 有五官定位的角色：先擺正
+        sx=gown.S.ex; face=dict(face); g['EXY']=(450,520,2.6e-4); face['img']=rect(face['img'],gown.S.lm,sx,gown.S.fy,face.pop('mirror',None)); my=gown.S.fy[0][2]; face.setdefault('oval',MU('E',0,.808,.0660,.0980)[1:]); face.setdefault('feat',[MU('E',s*sx,.8125,.0245,.0150) for s in(1,-1)]+[MU('B',-.066,.826,.066,.850),MU('B',-.017,.755,.017,.80),MU('E',0,my,.030,.0125)]); face['bad']=[MU(*b) for b in face.get('bad',())]
+        if 'dbg' in face: cv2.imwrite(face.pop('dbg'),face['img'])
+    cx,ey,u=g['EXY']; FM,FK,SK=art_map(face.pop('img'),cx,ey,u,**face); _A=SimpleNamespace(FM=FM,FK=FK,c={k:col(*v) if not isinstance(v,(int,float)) else v for k,v in cols.items()},extra=extra,patches=patches,head=g['PARTS']['head'][0],cap=g['PARTS']['cap'][0],bun=g.get('bun',gown.cap),bung=g.get('bung'))
     K.SK=SK; K.FS=cv2.GaussianBlur(FM,(0,0),6); K.art_xy=lambda p:(cx+p[:,0]/u/wx,ey+(.8137-p[:,1])/u); K.over=shirt; K.eye=(gown.S.ex*wx,.8135); K.lidw,K.lidh=.0225,.0125; HC=col(*hc)
     g.update(paint=paint,HC=HC,SIZE=size,DENS={**dict(skirt=.78,legs=.3,mane=.6,orn=1.6,boots=.8,belt=1.2,veil=1.1,band=1.3,apron=1.),**dens},K=K,HAIR=lambda t:np.clip((t.astype(np.float32)@np.float32([.114,.587,.299]))[...,None]*(HC/max(HC@np.float32([.114,.587,.299]),1e-3)*.5+.5)*cut,0,255 if t.dtype==np.uint8 else 1).astype(t.dtype)); _A.HC=HC
 def skin_head(p,n):
@@ -58,6 +69,7 @@ def paint(name,p,n):
         for yc,h,off,th,k,sl in S.bands: d=np.abs(y-yc-sl*x)-h; on=(d<.0015)&(b>off-th-.003); c[on]=C[k]; hit|=on; ink=np.where(on,line(d+.001,.0016)*.9+.5*line(d+.005,.0010)*(C.get('seam',0)),ink); f=np.where(on,ridge(noise(x*24,y*60,z*24))**3*.7,f)
         if gown.KNP is not None: hit&=np.linalg.norm((p-gown.KNP)*[.6,1,1],axis=1)>.028*getattr(S,'bowk',1.)
         t=~hit; ink=np.where(t,line(T,.0013)*.9*(T<.003),ink); f=np.where(t,ridge(noise(x*120,y*8,3.))**3*.8,f); return cloth(c,p,n,f,ink,[belt,skirt],14,.25)
+    if name=='trousers': f=folds_leg(p); q=ax(p); return cloth(C.get('trousers',C.get('legs')),p,n,f,line(y-LHEM(p)-.010,.0013)*.6,[trousers,skirt,boots],19,.32)*(1-.45*sm(S.trs[3]+.16,S.trs[3],y))[:,None]
     if name=='legs': return cloth(C.get('legs',col(84,84,82)),p,n,0*x,0*x,[legs,boots],15,.2)
     if name=='boots':
         if S.boot: tp=np.min([np.abs(y-k) for k in(-.375,-.455,-.535)],0); return cloth(C['boots'],p,n,ridge(noise(np.abs(x)*20,y*34,z*20))**2*.8,line(y+.5905,.0014)*.9+line(y-S.boot+.012,.0012)*.8+line(tp-.006,.0012)*.8,[boots,skirt],16,.25)

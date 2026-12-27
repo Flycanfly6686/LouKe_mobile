@@ -4,6 +4,7 @@ from posekit import *
 from scipy.spatial.transform import Rotation
 NC=10; HI=1.46; YA,YB,YC=.24,-.16,-.585; TH_=np.arange(NC)*2*np.pi/NC; DIR=np.stack([np.sin(TH_),0*TH_,np.cos(TH_)],1)
 def setup(SK,wear,yc=-.585,sleeves=True,hair=(),worn=()):
+    global YB,SHORT; SHORT=yc>-.30; YB=(YA+yc)/2 if SHORT else -.16
     """SK 裙面；wear 角色的 *_wear 模組字典；hair：(骨名, 父骨, 位置, 擺法)；worn：(道具, 父骨, 位移, 旋轉) 平時掛在身上的道具"""
     global SK_,YC,RAD,RINGS,BONES,HAIRB,WORN,AD,HN,SH,EL; import body; AD,HN,SH,EL=body.AD,body.HN,body.SH,body.EL; SK_,YC,HAIRB,WORN=SK,yc,hair,worn; RAD=np.array([[rad(y,k) for y in(YA,YB,YC+.01)] for k in range(NC)]); RINGS=np.stack([DIR*RAD[:,[j]]+[0,y,0] for j,y in enumerate((YA,YB,YC))],1)
     BONES=[(f'sk{k}a','hips',RINGS[k,0]) for k in range(NC)]+[(f'sk{k}b',f'sk{k}a',RINGS[k,1]) for k in range(NC)]+[(n,p,x) for n,p,x,_ in hair]
@@ -11,7 +12,7 @@ def setup(SK,wear,yc=-.585,sleeves=True,hair=(),worn=()):
     wear.update(BONES=BONES,pose=pose,simulate=simulate)
 def rad(y,k): D=DIR[k]; t=np.linspace(0,.4,801)[:,None]; P=(D*t+[0,y,0]).astype(np.float32); return float(t[np.argmax(SK_(P)>0),0])
 def cloth_w(p,put,ch0=.44,ch1=.52):   # 身上所有衣料共用的權重：胸、腰、髖、裙骨
-    x,y,z=p.T; ch=sm(ch0,ch1,y); hp=1-sm(.27,.42,y); a=sm(.27,.13,y); b=a*sm(YB+.12,YB-.12,y); put('chest',ch); put('spine',(1-ch)*(1-hp)); put('hips',(1-ch)*hp*(1-a)); t=(np.arctan2(x,z)%(2*np.pi))/(2*np.pi/NC); i=np.floor(t).astype(int)%NC; f=sm(0,1,t-np.floor(t))
+    x,y,z=p.T; ch=sm(ch0,ch1,y); hp=1-sm(.27,.42,y); bw=min(.12,(YA-YB)*.45); a=sm(.27,.13,y); b=a*sm(YB+bw,YB-bw,y); put('chest',ch); put('spine',(1-ch)*(1-hp)); put('hips',(1-ch)*hp*(1-a)); t=(np.arctan2(x,z)%(2*np.pi))/(2*np.pi/NC); i=np.floor(t).astype(int)%NC; f=sm(0,1,t-np.floor(t))
     for k in range(NC): w=np.where(i==k,1-f,0)+np.where((i+1)%NC==k,f,0); put(f'sk{k}a',w*(a-b)); put(f'sk{k}b',w*b)
 def legs_w(p,put):
     x,y,z=p.T; t=sm(.215,.07,y); w=.0015+.05*sm(-.02,.16,y); sd=sm(-w,w,x); kn=sm(-.155,-.245,y); put('hips',1-t)
@@ -42,14 +43,14 @@ def simulate(fs,dt,BI,PAR,BP):
         R,P=f[3],f[4]; h=BI['hips']; W=ry(Y[i]); D=DIR@W.T; DD[i]=D; A=P[h]+(RINGS[:,0]-BP[h])@R[h].T; A0[i]=A; need=np.full(NC,-9.); an=np.full(NC,-9.)
         for k in 'LR':
             H,Kn,An,To=P[BI['thigh'+k]],P[BI['shin'+k]],P[BI['foot'+k]],P[BI['toe'+k]]
-            for u in(.35,.6,.8,.9,1.): X=H+(Kn-H)*u; r=((X-A)*D).sum(1); dr=A[:,1]-X[1]; ds=np.hypot(r,dr); lat=np.linalg.norm((X-A)-r[:,None]*D-np.array([0,1.,0])*(X-A)[:,1:2],axis=1); th=np.arctan2(r,dr)+np.arcsin(np.clip(.066/ds,0,.95)); need=np.maximum(need,np.where((r>-.02)&(lat<.16),th,-9))
+            for u in(.35,.6,.8,.9,1.): X=H+(Kn-H)*u; r=((X-A)*D).sum(1); dr=A[:,1]-X[1]; ds=np.hypot(r,dr); lat=np.linalg.norm((X-A)-r[:,None]*D-np.array([0,1.,0])*(X-A)[:,1:2],axis=1); th=np.arctan2(r,dr)+np.arcsin(np.clip((.088 if SHORT else .066)/ds,0,.95)); need=np.maximum(need,np.where((r>-.02)&(lat<.16),th,-9))
             for u in(.5,1.): X=Kn+(An-Kn)*u; an=np.maximum(an,((X-P[h])*D).sum(1)+.05*(1 if u<1 else 1.1))
             an=np.maximum(an,((To-P[h])*D).sum(1)+.055)
         lo1[i]=np.clip(need,0,HI); ank[i]=an
         tilt=np.arcsin(np.clip((R[h]@np.array([0,1.,0]))@D.T,-1,1)); fl=.030*np.minimum(np.abs(om[i]),7)**1.25; t1[i]=r1-.0*tilt+fl-.10*(hv[i]*D).sum(1)
-    H=A0[:,:,1]+.594; short=np.maximum(0,np.cos(r1)*L1+np.cos(r2)*L2-H); lo1=np.maximum(lo1,np.where(short>0,np.minimum(.42*sm(0,.24,short),np.arccos(np.clip(np.cos(r1)-.35*short/L1,0,1))),0))   # 坐下、蹲低時裙襬會碰地：先往外攤，剩下的往上收
+    ank=ank*0-9 if SHORT else ank; H=A0[:,:,1]+.594; short=np.maximum(0,np.cos(r1)*L1+np.cos(r2)*L2-H); lo1=np.maximum(lo1,np.where(short>0,np.minimum(.42*sm(0,.24,short),np.arccos(np.clip(np.cos(r1)-.35*short/L1,0,1))),0))   # 坐下、蹲低時裙襬會碰地：先往外攤，剩下的往上收
     s=lambda a:a*.5+.25*(np.roll(a,1,1)+np.roll(a,-1,1)); lo1=np.maximum(lo1,s(lo1)*.92); t1=np.maximum(t1,s(np.maximum(t1,lo1))*.97); a1=spring(t1,lo1,dt,11.,.55,HI+.04)
-    hx=np.array([[((A0[i,c]-fs[i][4][BI['hips']])@DD[i,c]) for c in range(NC)] for i in range(N)])+np.sin(a1)*L1; lo2=np.arcsin(np.clip((ank-hx)/L2,-.35,.98)); fold=sm(.45,1.1,a1); t2=(r2+(a1-r1)*.55)*(1-fold)+.03*fold; lo2=np.maximum(lo2,-.35); lo2=np.maximum(lo2,np.minimum(.58*sm(0,.24,short),np.where(short>0,np.arccos(np.clip((H-np.cos(a1)*L1)/L2,0,1)),-.35))); a2=spring(np.maximum(t2,lo2),lo2,dt,8.,.42); up=np.maximum(0,np.cos(a1)*L1+np.cos(a2)*L2-H)
+    hx=np.array([[((A0[i,c]-fs[i][4][BI['hips']])@DD[i,c]) for c in range(NC)] for i in range(N)])+np.sin(a1)*L1; lo2=np.arcsin(np.clip((ank-hx)/L2,-.35,.98)); fold=sm(.45,1.1,a1); t2=(r2+(a1-r1)*.55)*(1-fold)+.03*fold; lo2=np.maximum(lo2,np.clip(lo1-.12,0,None) if SHORT else -.35); fold=fold*(not SHORT); t2=np.where(SHORT,np.maximum(r2,lo1),t2); lo2=np.maximum(lo2,np.minimum(.58*sm(0,.24,short),np.where(short>0,np.arccos(np.clip((H-np.cos(a1)*L1)/L2,0,1)),-.35))); a2=spring(np.maximum(t2,lo2),lo2,dt,8.,.42); up=np.maximum(0,np.cos(a1)*L1+np.cos(a2)*L2-H)
     # 頭髮：後髮兩節、前側左右各一節，朝重力方向擺，但不穿進背與胸
     nh=len(HAIRB); hp=np.zeros((N,nh,2)); hi_=np.array([dict(back=.05,back2=.05,tail=.25).get(m,9.) for *_,m in HAIRB]); lw_=np.array([-.05 if m=='front' else -9. for *_,m in HAIRB]); av=np.gradient(np.gradient(np.stack([f[4][BI['head']] for f in fs]),dt,axis=0),dt,axis=0)
     for i,f in enumerate(fs):

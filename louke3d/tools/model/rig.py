@@ -7,7 +7,7 @@ try: WEAR=importlib.import_module(CHAR if ONE else CHAR+'_wear')
 except ModuleNotFoundError: WEAR=None
 PROPB=getattr(WEAR,'PROPB',('tray','broom','stool'))
 from scipy.interpolate import CubicSpline
-S0=.95                                      # 立繪單位 → 公尺（身高約 1.52）
+S0=getattr(WEAR,'S0',.95); HEADK=getattr(WEAR,'HEADK',1.); STOOP=getattr(WEAR,'STOOP',0.)   # 立繪單位 → 公尺（預設身高約 1.52）；頭的放大倍率；駝背角度
 V=lambda *a:np.float32(a)
 B={}                                        # 名稱: (父, 位置)
 def bone(n,p,x): B[n]=(p,np.float32(x))
@@ -22,6 +22,13 @@ for s,k in((1,'L'),(-1,'R')):
 for b in PROPB: bone(b,'root',(0,-.6,0) if b=='stool' else (0,0,0))
 for n,p,x in getattr(WEAR,'BONES',[]): bone(n,p,x)
 BN=list(B); BI={n:i for i,n in enumerate(BN)}; PAR=[BI.get(B[n][0],-1) for n in BN]; BP=np.stack([B[n][1] for n in BN])
+def under(n,r='head'):
+    while n: 
+        if n==r: return True
+        n=B[n][0]
+    return False
+HB_=[under(n) for n in BN]; HPIV=B['head'][1].copy(); BP=np.where(np.array(HB_)[:,None],HPIV+(BP-HPIV)*HEADK,BP).astype(np.float32)
+def big(P,W): return P if HEADK==1 else (P+(W[:,HB_].sum(1)*(HEADK-1))[:,None]*(P-HPIV)).astype(np.float32)   # 孩子：頭比較大
 # ---------- 權重 ----------
 def weights(name,p):
     n=len(p); W=np.zeros((n,len(BN)),np.float32); x,y,z=p.T; put=lambda b,v:W.__setitem__((slice(None),BI[b]),W[:,BI[b]]+v)
@@ -76,7 +83,7 @@ def solve(q):
     n=len(BN); R=[np.eye(3)]*n; P=[None]*n; loc=np.stack([np.eye(3)]*n); T=BP-np.where(np.array(PAR)[:,None]>=0,BP[np.array(PAR)],0); Sc=np.ones(n); I=np.eye(3)
     def setw(b,Rw): i=BI[b]; loc[i]=R[PAR[i]].T@Rw; R[i]=Rw; P[i]=P[PAR[i]]+R[PAR[i]]@T[i]
     P[0]=BP[0].astype(float); T=T.astype(float); T[BI['hips']]=T[BI['hips']]+np.array(q.get('hp',(0,0,0))); setw('hips',q.get('hr',I))
-    for b,k in(('spine','sp'),('chest','ch'),('neck','nk'),('head','hd')): setw(b,R[PAR[BI[b]]]@q.get(k,I))
+    for b,k in(('spine','sp'),('chest','ch'),('neck','nk'),('head','hd')): setw(b,R[PAR[BI[b]]]@E3(STOOP*dict(sp=.45,ch=.55,nk=-.30,hd=-.50)[k])@q.get(k,I))
     for s,k in((1,'L'),(-1,'R')):
         setw('clav'+k,R[BI['chest']]@q.get('k'+k,I)); i=BI['arm'+k]; A=P[PAR[i]]+R[PAR[i]]@T[i]; ad=MX(AD,s).astype(float); hn=MX(HN,s).astype(float); h0=np.cross(ad,[0,0,1.])
         if 'w'+k in q: m,e=two_bone(A,np.array(q['w'+k],float),UA,FA,np.array(q.get('p'+k,(s*.5,-.6,-.6)),float)); u,f=m-A,e-m
