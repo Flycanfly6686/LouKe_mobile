@@ -122,7 +122,8 @@ async function night() {
   const n = G.day, ids = G.order[n], nf = Math.random() < .5 ? 2 : 3, fk = shuffle([...ids]).slice(0, nf); Object.assign(G, { oil: 2, salt: 2 + (G.saltUp || 0), tells: { eye: rnd(D.tells.eye), hand: rnd(D.tells.hand), doc: rnd(D.tells.doc) } });
   G.g = ids.map(id => Object.assign(G.ppl[id], person(id), { night: n + 1, asked: new Set() })); const k = shuffle(['eye', 'hand', 'doc']), sly = Math.random() < [.5, .6, .7][n] ? fk[0] : null;   // sly：三端破綻都不顯的，只能靠鹽茶、問話和白天慢慢看
   for (const id of fk) { const p = G.ppl[id]; let t = null; if (id !== sly) { t = k.pop(); if (P[id].blind && t === 'eye') { t = k.pop() || 'doc'; k.push('eye'); } } makeFake(p, t); }
-  (async () => { for (const i of ids) try { await loadActor(i, texCap()); } catch { } })();   // 一位一位先下載；真的要用時還沒好，叩門前會等 SFX.setAmbience('quiet'); SFX.setUnease(0); clearFigs(); st.street.setDoor(0); cur = st.street; V.shut({ cut: 1 }); $('hud').classList.remove('on');
+  (async () => { for (const i of ids) try { await loadActor(i, texCap()); } catch { } })();   // 一位一位先下載；真的要用時還沒好，叩門前會等
+  SFX.setAmbience('quiet'); SFX.setUnease(0); clearFigs(); st.street.setDoor(0); cur = st.street; V.shut({ cut: 1 }); $('hud').classList.remove('on');
   await narrate(n ? [`${today()}。第${N3[n]}夜。\n雨還沒有停，門外又傳來了腳步聲。\n今夜，還有五個人要來。`] : [D.intro[0], D.intro[1], D.intro[2], '你是歸雁樓的掌櫃。\n接下來三夜，每夜有五個人叩門。\n放誰進來，由你決定。']); $('b-notice').textContent = '看告示'; $('b-dusk').hidden = true; hud(0); $('hud').classList.add('on');
   await panel(noticeHtml(), 'paper'); SFX.setAmbience('outdoor'); auto.hold(2); await fade(0, 1);
   for (let i = 0; i < 5; i++) await knock(G.g[i], i);
@@ -221,5 +222,5 @@ let strollOn = 0; async function stroll() {
 $('g-hall').onclick = stroll;
 $('g-back').onclick = () => cut(() => { gal.f?.reset(); gal = null; $('gal').classList.remove('on'); return title(); });
 
-window.__lk = { patrol, get M() { return M; }, stroll, get gal() { return gal; }, st, view, V, post, setQ, title, night, play, newGame, ending, day, auto, scare, get cam() { return cam; }, get figs() { return figs; }, gallery, showFig, put, clearFigs, P, lamp, get G() { return G; }, set cur(v) { cur = v; }, C, rend, loadHall, deep, get q() { return [qm, qk, scale]; }, setG(g) { G = window.__G = g; } };
+window.__lk = { patrol, get M() { return M; }, stroll, get gal() { return gal; }, st, view, V, post, setQ, title, night, play, newGame, ending, day, auto, scare, get cam() { return cam; }, get figs() { return figs; }, gallery, showFig, put, clearFigs, P, lamp, get G() { return G; }, get cur() { return cur; }, set cur(v) { cur = v; }, C, rend, loadHall, deep, get q() { return [qm, qk, scale]; }, setG(g) { G = window.__G = g; } };
 boot().catch(e => { console.error(e); $('load-t').textContent = '載入失敗：' + e.message + '。請重新整理再試一次。'; });
