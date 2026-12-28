@@ -8,6 +8,7 @@ import { makeNight } from './night.js';
 import S from './day_data.js';
 import { DIFF, rule, NIGHTS, NUM } from './rules.js';
 import { makeStory } from './chapter.js';
+import { makeTruth } from './truth.js';
 import SND from './sound.js';
 import { tip, closeTip, clearTips, tipsOn, setTips, HELP } from './tips.js';
 import { Post } from './post.js';
@@ -89,7 +90,7 @@ function handsScene() { const sc = new THREE.Scene(); sc.background = new THREE.
 const zhou0 = async () => { const a = await loadActor('zhou', texCap()); try { await a.fake(); } catch (e) { console.error(e); } return a; };
 // ---------- 主畫面 ----------
 async function title() {
-  day.stop(); clearTips(); const sv = loadSave(); $('b-cont').hidden = !sv; if (sv) $('b-cont').textContent = `繼續（第${N3[sv.phase === 'day' ? sv.day - 1 : sv.day]}${sv.phase === 'day' ? '天' : '夜'}）`;
+  day.stop(); truth.clear(); clearTips(); const sv = loadSave(); $('b-cont').hidden = !sv; if (sv) $('b-cont').textContent = `繼續（第${N3[sv.phase === 'day' ? sv.day - 1 : sv.day]}${sv.phase === 'day' ? '天' : '夜'}）`;
   clearFigs(); lampOn = 0; post.U.red.value = 0; post.U.glitch.value = 0; const a = put(st.street.sc, await zhou0()); a.fk?.set(1); a.group.position.set(-.34, 0, -1.45); a.group.rotation.y = .1; a.glow(1.7); a.play(a.fk ? 'lurk' : 'idle', 0); a.update(0, .5); a.look = cp; const h = a.headAt(new THREE.Vector3()).y; st.street.setDoor(1); cur = st.street; view([.06, h + .02, -.20], [.06, h - .10, -1.45], 36, { cut: 1 }); $('title').classList.add('on'); $('hud').classList.remove('on'); SND.where('none'); SFX.setAmbience('title');
 }
 // 選難度。回傳難度，關掉就是不玩了
@@ -117,6 +118,7 @@ function newGame(diff = 'normal') {
   return { v: 1, day: 0, phase: 'night', order, ppl, diff, coins: R.coins, lock: R.lock, talisman: R.talisman, oil: R.oil, salt: R.salt, done: [], got: {}, freeChat: [], seen: [], ap: 0, half: 0, quests: {}, flags: {}, lovers: [], peach: 0 };
 }
 async function play(g) {
+  truth.clear();
   G = window.__G = story.setup(g); if (!st.hall) return; day.setG(G);
   for (;;) {
     if (G.phase === 'night') { save(); if (G.day >= NIGHTS - 1) return ending(await story.final()); await night(); const r = await deep(); if (r === true) return ending('massacre'); const pre = story.afterNight(G, r); G.day++; G.phase = 'day'; Object.assign(G, { ap: rule(G).ap - (G.tired ? 1 : 0), tired: 0, half: 0, got: {}, freeChat: [], seen: [] }); const pages = dawn(pre); if (G.over) { SFX.dawn(); await narrate(pages); return ending(G.over); } save(); day.prepare(G); SFX.dawn(); await narrate(pages); }
@@ -143,7 +145,7 @@ async function knock(p, i) {
   clearFigs(); hud(i); st.street.setDoor(0); V.shut(); let a, w = setTimeout(() => say('', '雨聲裡，有腳步聲慢慢靠近。'), 1200); for (;;) { try { a = await loadActor(p.id, texCap()); break; } catch (e) { console.error(e); clearTimeout(w); await new Promise(r => { say('', '角色模型下載失敗，請檢查網路。'); acts([{ t: '重新下載', f: () => { acts([]); r(); } }]); }); } } clearTimeout(w); hideDialog();
   p.f = put(st.street.sc, a); a.group.position.set(0, 0, OUT); a.group.rotation.y = 0; a.glow(2.0); a.update(0, .5); p.h = a.headAt(new THREE.Vector3()).y; a.look = cp; a.lookMax = .9; auto.hold(1.5);
   await sleep(900); SFX.knock(); for (const d of [0, 320, 320]) setTimeout(() => shake = .03, d); await say('', '叩、叩、叩。', true); if (p.ret === 'ghost') { SFX.sting(); await say('', story.T.masterKnock.knock.replace(/\{n\}/g, P[p.id].name).replace('已經死了', p.was === '死在門外' ? '早就死在門外了' : '已經死了'), true); }
-  SFX.door(); SND.one('gate', null, 0, 0, .5); V.guest(p, { k: 1.7 }); a.play('bow', 0); await tween(1.3, k => st.street.setDoor(k)); tween(Math.max(.3, a.len('bow') - 1.6), () => { }).then(() => { if (p.f === a && a.move === 'bow') a.play('idle', .5); }); const done = new Promise(r => p.done = r); door(p); say(P[p.id].name, story.knock(p)); tip(p.ret ? 'back' : ['door', 'salt', 'sly'][i]); const open = await done; for (const k of ['door', 'salt', 'sly', 'back']) closeTip(k); hideDialog(); lampOn = 0; a.eyes(0);
+  SFX.door(); SND.one('gate', null, 0, 0, .5); V.guest(p, { k: 1.7 }); a.play('bow', 0); await tween(1.3, k => st.street.setDoor(k)); tween(Math.max(.3, a.len('bow') - 1.6), () => { }).then(() => { if (p.f === a && a.move === 'bow') a.play('idle', .5); }); const done = new Promise(r => p.done = r); door(p); say(P[p.id].name, story.knock(p)); truth.met(p); tip(p.ret ? 'back' : ['door', 'salt', 'sly'][i]); const open = await done; for (const k of ['door', 'salt', 'sly', 'back']) closeTip(k); hideDialog(); lampOn = 0; a.eyes(0);
   if (open) { view([.72, 1.5, 1.7], [-.1, 1.15, -1], 40, { k: 1.8 }); await say('', `你拉開門閂。\n${P[p.id].name}跨過門檻，走進了歸雁樓。`, true); if (p.ret === 'ghost') await say('', story.T.masterKnock.admitted.split('\n').slice(1).join('\n') || story.T.masterKnock.admitted, true); hideDialog(); const v = Math.max(.6, ACTORS[p.id].pace * 1.35), D = 1.9; a.look = null; a.walk = v; await Promise.all([tween(D / v, k => { a.group.position.z = OUT + D * k; }, k => k), sleep(Math.max(300, D / v * 1000 - 900)).then(() => fade(1, .8))]); }
   else { a.look = cp; SFX.door(); V.shut({ k: 1.6 }); await tween(.9, k => st.street.setDoor(1 - k)); G.shut = (G.shut || 0) + 1; await say('', p.ret === 'ghost' ? story.T.masterKnock.refused : '你沒有開門。\n門外靜了很久，腳步聲才慢慢遠去。', true); if (p.ret === 'ghost') { p.st = 'dead'; const t = story.remember(); hideDialog(); if (t) await narrate([t]); } await fade(1, .5); }
   p.f = null; hideDialog(); clearFigs(); a.reset(); st.street.setDoor(0); V.shut({ cut: 1 }); if (i < G.g.length - 1) { await sleep(350); await fade(0, .8); }
@@ -186,7 +188,7 @@ async function scare(p) {
 }
 // 清晨：柴房、門外的人、房錢
 function dawn(pre = []) {
-  const pg = ['雞鳴。\n灶房的火生起來了，天亮了。', ...pre, ...story.dawn(G)], n = p => P[p.id].name; for (const p of Object.values(G.ppl)) if (p.st === 'locked' && p.known) { p.st = 'taken'; G.coins += 150; G.lock++; pg.push(`縣衙一早來了人，把柴房裡的那張皮領走了。\n捕快留下賞銀 150 文，把銅鎖還給了你。`); }
+  const pg = ['雞鳴。\n灶房的火生起來了，天亮了。', ...pre, ...story.dawn(G), ...truth.dawn(G)], n = p => P[p.id].name; for (const p of Object.values(G.ppl)) if (p.st === 'locked' && p.known) { p.st = 'taken'; G.coins += 150; G.lock++; pg.push(`縣衙一早來了人，把柴房裡的那張皮領走了。\n捕快留下賞銀 150 文，把銅鎖還給了你。`); }
   pg.push(...day.quest.lost(G)); const out = G.g.filter(p => p.st === 'refused'); for (let i = 0; i < out.length; i += 2) pg.push(out.slice(i, i + 2).map(p => `昨夜被你擋在門外的${n(p)}——\n${story.outside(p) || (p.fake ? P[p.id].refusedFake : P[p.id].refusedReal)}`).join('\n\n'));
   let cash = 0, paper = 0, k = 0; const say = [], lab = []; G.paid ||= {}; for (const p of here(G)) { if (P[p.id].kind !== 'guest') continue; const w = S.pay[p.id]; if (!w) { k++; p.fake ? paper += 80 : cash += 80; } else if (p.fake && w.fakeText) { say.push(w.fakeText.replace(/\{n\}/g, n(p))); note(p, w.fakeText.replace(/\{n\}/g, n(p))); } else if (!G.paid[p.id]) { G.paid[p.id] = 1; say.push(w.text.replace(/\{n\}/g, n(p)).replace(/（糧食 \+\d）/, '')); } else lab.push(n(p)); }
   if (lab.length) say.push(S.payRepeat.labor.replace('{l}', lab.join('、'))); for (let i = 0; i < say.length; i += 3) pg.push(say.slice(i, i + 3).join('\n')); G.coins += cash; G.paper = (G.paper || 0) + paper;
@@ -194,7 +196,7 @@ function dawn(pre = []) {
 }
 // k：結局代號（story_data 的 endings）
 async function ending(k) {
-  clearTips(); const e = story.end(k, G), n = G.day; store('louke3d_save', ''); const all = Object.values(G.ppl).filter(p => p.night && P[p.id].kind === 'guest').sort((a, b) => (a.first || a.night) - (b.first || b.night)), F = fakesIn(G), l = (e.bad && F.length ? [...shuffle([...F]), ...shuffle(here(G).filter(p => !p.fake))] : [...here(G)].sort((a, b) => (b.id === G.lover) - (a.id === G.lover) || b.aff - a.aff)).slice(0, 5); await fade(1, .5); await loadHall(k === 'jailed' || k === 'seized' ? [] : l, e.bad, k === 'burned');
+  clearTips(); const e = story.end(k, G), n = G.day; store('louke3d_save', ''); const all = Object.values(G.ppl).filter(p => p.night && P[p.id].kind === 'guest').sort((a, b) => (a.first || a.night) - (b.first || b.night)), F = fakesIn(G), l = (e.bad && F.length ? [...shuffle([...F]), ...shuffle(here(G).filter(p => !p.fake))] : [...here(G)].sort((a, b) => (b.id === G.lover) - (a.id === G.lover) || b.aff - a.aff)).slice(0, 5); await fade(1, .5); if (!await truth.scene(k)) await loadHall(k === 'jailed' || k === 'seized' ? [] : l, e.bad, k === 'burned');
   for (const t of e.desc.split('\n').reduce((a, t, i) => (i % 2 ? a[a.length - 1] += '\n' + t : a.push(t), a), [])) await say('', t, true); hideDialog(); if (!e.bad) { const ep = day.quest.epilogues(G); if (ep.length) { SND.tune('town:credits:day'); await fade(1, .8); await narrate(ep); await fade(0, .8); } }
   const ok = p => p.fake ? !isIn(p) : ['in', 'left'].includes(p.st), tn = { eye: '破綻在眼睛', hand: '破綻在雙手', doc: '破綻在路引' }, fate = { in: '留在樓裡', refused: '擋在門外', expelled: '被你趕走', locked: '關在柴房', taken: '縣衙領走', dead: '死了', left: '離開了' }, good = all.filter(ok).length, tt = story.titles(G, k);
   await panel(`<h2>${e.title}</h2><p>${n >= NIGHTS - 1 && !e.bad ? '你撐過了十二夜。' : `你撐到了第${N3[Math.min(n, 11)]}夜。`}${all.length} 個人叩過門，你看對了 ${good} 個。　難度：${rule(G).n}</p>${tt.length ? `<p class="lb">${tt.map(t => `【${t.name}】${t.desc}`).join('<br>')}</p>` : ''}<div class="res">${all.map(p => `<div class="${ok(p) ? 'k' : 'x'}"><b>${esc(P[p.id].name)}</b><i>${p.fake ? (p.id === G.master ? '門主，' : '畫皮，') + (p.swap ? `第${N3[p.swap - 1]}夜在樓裡被換掉` : p.returned && !p.was ? '回來時已經不是本人' : tn[p.tell] || '三端破綻都沒有露') : '活人'}</i><em>${p.killed ? '被畫皮殺害' : fate[p.st]}</em></div>`).join('')}</div><div class="row"><button data-x>看完了</button></div>`, 'wide lock');
@@ -205,7 +207,7 @@ let blaze = null, peekC; async function loadHall(l, dark, fire) { // fire：焚�
   if (blaze) { tw.delete(blaze); blaze = null; H.peek.intensity = 0; H.peek.distance = 2.6; H.peek.color.setHex(peekC); } if (fire) { const K = H.peek; peekC ??= K.color.getHex(); K.color.setHex(0xff7a2a); K.distance = 16; let t = 0; blaze = dt => { if (cur !== H || day.on) { tw.delete(blaze); blaze = null; K.intensity = 0; K.distance = 2.6; K.color.setHex(peekC); return; } t += dt; K.position.set(-1.2 + Math.sin(t * 1.7) * .3, 1.1 + Math.sin(t * 3.1) * .2, -3.6); K.intensity = 62 * (1 + Math.sin(t * 9) * .12 + Math.sin(t * 23) * .1 + Math.sin(t * 4.1) * .1); }; tw.add(blaze); SND.one('fire'); }
   H.dim = dark ? .5 : 1; cur = H; view([.6, 1.8, 3.5], [-.2, 1.05, -5], 46, { cut: 1, par: 1.6 }); SND.place('hall'); SND.tune(`town:${dark ? 'endTragic' : 'endSafe'}:day`); auto.hold(2); await fade(0, 1.2); view([.25, 1.7, 2.7], [-.1, .95, -5], 46, { k: .35, par: 1.6 });
 }
-const day = makeDay({ click, P, $, st, view, C, cp, cl, cam, tw, say, acts, sleep, SFX, toast, post, esc, narrate, panel, hideDialog, fade, tween, put, clearFigs, mats: () => M, store, keep: f => figs.push(f), roomCap: () => qk === 'low' ? 2 : 3, setCur: s => cur = s, hold: s => auto.hold(s), drop: f => { figs = figs.filter(x => x !== f); }, jolt(v = 1) { post.U.glitch.value = v; shake = .05 * v; tween(1, k => post.U.glitch.value = v * (1 - k)); if (v < 1) return; post.U.red.value = .8; tween(1.4, k => post.U.red.value = .8 * (1 - k)); }, crowd: () => ({ low: 5, mid: 6, high: 7, ultra: 8 })[qk], texCap }); day.texCap = texCap; const patrol = makeNight(day.engine), story = day.engine.story = makeStory(day.engine, day.quest);
+const day = makeDay({ click, P, $, st, view, C, cp, cl, cam, tw, say, acts, sleep, SFX, toast, post, esc, narrate, panel, hideDialog, fade, tween, put, clearFigs, mats: () => M, quality: () => Q[qk], store, keep: f => figs.push(f), roomCap: () => qk === 'low' ? 2 : 3, setCur: s => cur = s, hold: s => auto.hold(s), drop: f => { figs = figs.filter(x => x !== f); }, jolt(v = 1) { post.U.glitch.value = v; shake = .05 * v; tween(1, k => post.U.glitch.value = v * (1 - k)); if (v < 1) return; post.U.red.value = .8; tween(1.4, k => post.U.red.value = .8 * (1 - k)); }, crowd: () => ({ low: 5, mid: 6, high: 7, ultra: 8 })[qk], texCap }); day.texCap = texCap; const patrol = makeNight(day.engine), story = day.engine.story = makeStory(day.engine, day.quest), truth = day.engine.truth = makeTruth(day.engine, day.quest);
 
 // ---------- 角色模型 ----------
 let gal = null; const ids = Object.keys(P), anyFig = id => loadActor(id);
@@ -234,5 +236,5 @@ let strollOn = 0; async function stroll() {
 $('g-hall').onclick = stroll;
 $('g-back').onclick = () => cut(() => { gal.f?.reset(); gal = null; $('gal').classList.remove('on'); return title(); });
 
-window.__lk = { patrol, story, get M() { return M; }, stroll, get gal() { return gal; }, st, view, V, post, setQ, title, night, play, newGame, ending, day, auto, scare, get cam() { return cam; }, get figs() { return figs; }, gallery, showFig, put, clearFigs, P, lamp, get G() { return G; }, get cur() { return cur; }, set cur(v) { cur = v; }, C, rend, loadHall, deep, get q() { return [qm, qk, scale]; }, setG(g) { G = window.__G = g; } };
+window.__lk = { patrol, story, truth, get M() { return M; }, stroll, get gal() { return gal; }, st, view, V, post, setQ, title, night, play, newGame, ending, day, auto, scare, get cam() { return cam; }, get figs() { return figs; }, gallery, showFig, put, clearFigs, P, lamp, get G() { return G; }, get cur() { return cur; }, set cur(v) { cur = v; }, C, rend, loadHall, deep, get q() { return [qm, qk, scale]; }, setG(g) { G = window.__G = g; } };
 boot().catch(e => { console.error(e); $('load-t').textContent = '載入失敗：' + e.message + '。請重新整理再試一次。'; });

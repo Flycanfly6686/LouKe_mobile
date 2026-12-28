@@ -76,7 +76,7 @@ export function makeNight(E) {
 
   // ---- 時間往前走 ----
   function tick(dt) {
-    lamp(dt); if (!E.live) return; N.oil -= dt; const s = Math.ceil(N.oil / N.full * 8); if (s !== N.seg) { N.seg = s; hud(); } if (N.oil <= 0) return burnt(); const ev = N.ev;
+    lamp(dt); if (!E.live) return; E.truth.nightTick(); N.oil -= dt; const s = Math.ceil(N.oil / N.full * 8); if (s !== N.seg) { N.seg = s; hud(); } if (N.oil <= 0) return burnt(); const ev = N.ev;
     if (!ev) { N.wait -= dt; if (N.wait < 0) next(); return; }
     ev.t += dt; ev.s -= dt; if (ev.s < 0 && !ev.go && !ev.back) { ev.s = ev.k === 'take' ? 3.6 - Math.min(1.2, ev.t / 40) : 6; hear(ev); }
     if (ev.k === 'peel') return peel(ev, dt); if (ev.k === 'take') { if (ev.hold) return; if (ev.n && E.npcs.includes(ev.n) && Math.hypot(F.x - ev.n.pos.x, F.z - ev.n.pos.z) < 5.6 && E.seen(vis.copy(ev.n.pos).setY(ev.n.pos.y + 1.2))) return rescue(ev); if (ev.t > NIGHT.take) { ev.back = true; N.lost = ev.v; drop(ev.n); toast('有扇門開了，又關上。'); SFX.far('step', 0, .2); done(); } return; }
@@ -125,7 +125,7 @@ export function makeNight(E) {
   // ---- 開始與結束 ----
   let place0 = ''; function hud(p) { if (p) place0 = p; const k = Math.max(0, Math.ceil(N.oil / N.full * 8)); $('h-info').textContent = `三更　${place0}`; $('h-items').textContent = `燈油 ${'▮'.repeat(k)}${'▯'.repeat(8 - k)}${N.cue ? `　聽見：${N.cue}` : ''}`; $('b-dusk').textContent = matchMedia('(pointer: coarse)').matches ? '回房' : '回房（N）'; $('b-dusk').hidden = false; }
   function enter() { nightMats(X.mats(), true); E.W.setNight(true); }
-  function tidy() { E.W.setNight(false); nightMats(X.mats(), false); N.model.removeFromParent(); }
+  function tidy() { E.truth.nightEnd(); E.W.setNight(false); nightMats(X.mats(), false); N.model.removeFromParent(); }
   function gone(id) { for (const b of N.beds[id] || []) { b.g.removeFromParent(); b.g.traverse(o => { o.geometry?.dispose(); }); } delete N.beds[id]; if (N.ev?.n && (id === N.ev.at || id === 'hall' && N.ev.at === 'up')) { const n = N.ev.n; N.ev.n = null; if (N.ev.go) { if (N.ev.saw) saw(N.ev); N.ev.back = true; N.ev = null; N.cue = ''; N.wait = NIGHT.gap; } void n; } }
   async function finish() { SFX.setDread(false); E.live = false; E.busy = true; X.hideDialog(); if (E.pl) await fade(1, .8); const r = { lost: N.lost || (N.took && !N.saved && isIn(N.took.v) && isIn(N.took.f) ? N.took.v : null), saved: N.saved }; const f = N.res; E.stop(); tidy(); N = null; f(r); }
   async function burnt() { E.begin(); N.dark = true; SFX.lamp(); await say('', '燈籠晃了兩下，滅了。\n你摸著牆，慢慢走回房裡。', true); finish(); }
@@ -140,7 +140,7 @@ export function makeNight(E) {
       const p = plan(G), { g: src, m: lm } = torch(X.mats()); src.scale.setScalar(.66); const model = new THREE.Group(); model.add(src);
       N = { G, ...p, took: p.took, oil: rule(G).night, full: rule(G).night, wait: NIGHT.first, ev: null, cue: '', beds: {}, look: {}, bed: new Set(here(G).filter(p => P[p.id].kind === 'guest').map(p => p.id)), T: 0, lampK: 0, near: 1, hand: { p: V(0, 0, 0), t: V(0, 0, 0), i: 0 }, model, lm, seg: 8 };
       X.hold(3); await E.run(G, rules, { at: id => id === 'woodshed' ? Object.values(G.ppl).filter(p => p.st === 'locked').slice(0, 4) : id === 'hall' || id === 'yard' ? [] : abed(id).slice(0, SLEEP[id].length).filter(p => !isOut(p)), sc: null });
-      for (const e of p.list) loadActor(e.p.id, X.texCap()).then(a => e.p.fake && a.fake()).catch(() => { }); await fade(0, 1.4); X.hold(1.5); E.busy = false; E.live = true; tip('patrol'); return new Promise(r => N.res = r);
+      for (const e of p.list) loadActor(e.p.id, X.texCap()).then(a => e.p.fake && a.fake()).catch(() => { }); E.truth.night(G); await fade(0, 1.4); X.hold(1.5); E.busy = false; E.live = true; tip('patrol'); return new Promise(r => N.res = r);
     }
   };
 }
