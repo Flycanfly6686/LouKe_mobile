@@ -4,6 +4,7 @@ import S from './day_data.js';
 import { loadActor } from './actor.js';
 import { questProp, nightify } from './rooms.js';
 import { UPY, STATIONS } from './world.js';
+import { tip } from './tips.js';
 
 const TIP = 1;   // 好感到 1 就會開口（原作是 2；這裡只有三天）
 // 要去某個地方做的步驟：at 站的位置，pos 東西在哪裡。room2 用房間自己的座標
@@ -111,7 +112,7 @@ export function makeQuests(E) {
 
   // ---- 頭上的記號、住客簿、隔天與結局 ----
   const pool = []; function marks(seen, head, put) {
-    let k = 0; if (seen && g0()?.phase === 'day') for (const n of E.npcs) { if (k >= 4 || n.p.st !== 'in' || !at(n.id).length || Math.hypot(n.pos.x - E.eye.x, n.pos.z - E.eye.z) > 9 || !seen(head(n))) continue; const el = pool[k] ||= document.body.appendChild(Object.assign(document.createElement('div'), { className: 'tag qt' })); put(el, n, qs(at(n.id)[0].id).step ? '託付' : '有事相求', .60); k++; } for (; k < pool.length; k++) pool[k].classList.remove('on');
+    let k = 0; if (seen && g0()?.phase === 'day') for (const n of E.npcs) { if (k >= 4 || n.p.st !== 'in' || !at(n.id).length || Math.hypot(n.pos.x - E.eye.x, n.pos.z - E.eye.z) > 9 || !seen(head(n))) continue; const el = pool[k] ||= document.body.appendChild(Object.assign(document.createElement('div'), { className: 'tag qt' })); put(el, n, qs(at(n.id)[0].id).step ? '託付' : '有事相求', .60); k++; tip('quest'); } for (; k < pool.length; k++) pool[k].classList.remove('on');
   }
   const html = () => { const l = S.quests.filter(q => { const s = Q()[q.id]; return s && (s.step > 0 || s.broken); }); return l.length ? `<h3>託付</h3><div class="res">${l.map(q => { const s = Q()[q.id], h = s.done ? '完成了。' : s.broken ? '辦不成了。' : E.cond(q.steps[s.step - 1].hint || '').replace(/樓裡的人/, ['he', 'ye', 'yagu'].filter(isIn).map(k => P[k].name).join('、') || '樓裡的人'); return `<div class="${s.done ? 'k' : ''}"><b>${esc(q.title)}</b><span>${esc(nm(ppl(q.owner)))}</span><p>${esc(h)}</p></div>`; }).join('')}</div><h3>住客</h3>` : ''; };
   // 當天完成的託付，在晚飯桌上的後續

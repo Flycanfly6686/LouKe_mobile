@@ -5,8 +5,10 @@ import { loadActor } from './actor.js';
 import { fakesIn, here, isIn, note, makeFake } from './day.js';
 import { nightify, nightMats, SLEEP, bedding, torch } from './rooms.js';
 import { UPY } from './world.js';
+import { rule } from './rules.js';
+import { tip } from './tips.js';
 
-export const NIGHT = { oil: 165, first: 4, gap: 6, take: 50, wait: 48 };
+export const NIGHT = { first: 4, gap: 6, take: 50, wait: 48 };
 const V = (x, y, z) => new THREE.Vector3(x, y, z), rnd = Math.random, NM = { hall: '大堂', kitchen: '灶房', yard: '後院', up: '二樓走廊' };
 // 事件發生的位置；ry 是大致面向，讓你從入口進來時看到側臉
 const AT = { hall: { x: -.9, z: -6.6, ry: -1.35 }, kitchen: { x: -1.35, z: -1.62, ry: -2.15 }, yard: { x: -.42, z: .1, ry: 1.95 }, up: { x: 3.95, z: -3.4, ry: -Math.PI / 2 } };
@@ -31,7 +33,7 @@ export function makeNight(E) {
 
   // ---- 排今晚的事 ----
   function plan(G) {
-    const guest = here(G).filter(p => P[p.id].kind === 'guest'), fk = E.shuffle(guest.filter(p => p.fake)), real = E.shuffle(guest.filter(p => !p.fake)), l = []; let took = null; for (const f of fk) if (!took && real.length && rnd() < .3) took = { f, v: real.pop() };
+    const guest = here(G).filter(p => P[p.id].kind === 'guest'), fk = E.shuffle(guest.filter(p => p.fake)), real = E.shuffle(guest.filter(p => !p.fake)), l = []; let took = null; for (const f of fk) if (!took && real.length && rnd() < rule(G).take) took = { f, v: real.pop() };
     const free = fk.filter(f => f !== took?.f), spot = E.shuffle(['hall', 'kitchen', 'yard', 'up']); if (free.length && rnd() < .8) l.push({ k: 'peel', p: free.shift(), at: spot.splice(spot.findIndex(s => s !== 'up'), 1)[0] }); const calm = rnd() < .3 && free.length ? free.shift() : real.pop() || free.shift(); if (calm) l.push({ k: 'calm', p: calm, at: spot[0] }); const o = E.shuffle(l); if (took) o.push({ k: 'take', p: took.f, v: took.v, at: E.roomOf(took.v.id) });
     for (const p of guest) p.wide = p.fake && !P[p.id].blind && rnd() < .45; return { list: o, took };
   }
@@ -71,7 +73,7 @@ export function makeNight(E) {
 
   // ---- 時間往前走 ----
   function tick(dt) {
-    lamp(dt); if (!E.live) return; N.oil -= dt; const s = Math.ceil(N.oil / NIGHT.oil * 8); if (s !== N.seg) { N.seg = s; hud(); } if (N.oil <= 0) return burnt(); const ev = N.ev;
+    lamp(dt); if (!E.live) return; N.oil -= dt; const s = Math.ceil(N.oil / N.full * 8); if (s !== N.seg) { N.seg = s; hud(); } if (N.oil <= 0) return burnt(); const ev = N.ev;
     if (!ev) { N.wait -= dt; if (N.wait < 0) next(); return; }
     ev.t += dt; ev.s -= dt; if (ev.s < 0 && !ev.go && !ev.back) { ev.s = ev.k === 'take' ? 3.6 - Math.min(1.2, ev.t / 40) : 6; hear(ev); }
     if (ev.k === 'peel') return peel(ev, dt); if (ev.k === 'take') { const r = E.pl.rooms.find(r => r.id === ev.at); if (ev.n && E.npcs.includes(ev.n) && (r ? r.open > .5 && Math.hypot(F.x - 5.2, F.z - r.z) < 3 : true)) return rescue(ev); if (ev.t > NIGHT.take) { ev.back = true; N.lost = ev.v; drop(ev.n); toast('有扇門開了，又關上。'); SFX.far('step', 0, .2); done(); } return; }
@@ -115,7 +117,7 @@ export function makeNight(E) {
   async function bed(b) { E.begin(); const B = b.pos, sx = E.eye.clone().sub(B).setY(0).normalize(); view([B.x + sx.x * .9, B.y + 1.1, B.z + sx.z * .9], [B.x, B.y, B.z], 44, { k: 3, par: .4 }); const cold = b.cold ??= b.p.fake && rnd() < .75; if (cold) note(b.p, '三更時不在房裡，被窩是冷的，像沒有人睡過'); await say('', `${nm(b.p)}不在。\n${cold ? '被窩是冷的，像從來沒有人睡過。' : '被窩還是溫的，剛離開不久。'}`, true); return E.end1({ pos: B, n: '', g: 1 }); }
 
   // ---- 開始與結束 ----
-  let place0 = ''; function hud(p) { if (p) place0 = p; const k = Math.max(0, Math.ceil(N.oil / NIGHT.oil * 8)); $('h-info').textContent = `三更　${place0}`; $('h-items').textContent = `燈油 ${'▮'.repeat(k)}${'▯'.repeat(8 - k)}${N.cue ? `　聽見：${N.cue}` : ''}`; $('b-dusk').textContent = '回房'; $('b-dusk').hidden = false; }
+  let place0 = ''; function hud(p) { if (p) place0 = p; const k = Math.max(0, Math.ceil(N.oil / N.full * 8)); $('h-info').textContent = `三更　${place0}`; $('h-items').textContent = `燈油 ${'▮'.repeat(k)}${'▯'.repeat(8 - k)}${N.cue ? `　聽見：${N.cue}` : ''}`; $('b-dusk').textContent = '回房'; $('b-dusk').hidden = false; }
   function enter() { nightMats(X.mats(), true); N.key = nightify(X.mats(), E.pl.sc, true); if (!N.seenSc.includes(E.pl.sc)) N.seenSc.push(E.pl.sc); }
   function tidy() { for (const q of N.seenSc) nightify(X.mats(), q, false); nightMats(X.mats(), false); N.model.removeFromParent(); }
   function gone(id) { for (const b of N.beds[id] || []) { b.g.removeFromParent(); b.g.traverse(o => { o.geometry?.dispose(); }); } delete N.beds[id]; if (N.ev?.n && (id === N.ev.at || id === 'hall' && N.ev.at === 'up')) { const n = N.ev.n; N.ev.n = null; if (N.ev.go) { if (N.ev.saw) saw(N.ev); N.ev.back = true; N.ev = null; N.cue = ''; N.wait = NIGHT.gap; } void n; } }
@@ -130,9 +132,9 @@ export function makeNight(E) {
     get state() { return N; }, finish,
     async run(G) { // 回傳 { lost 被換掉的人, saved 救下的人 }
       const p = plan(G), { g: src, m: lm } = torch(X.mats()); src.scale.setScalar(.66); const model = new THREE.Group(); model.add(src);
-      N = { G, ...p, took: p.took, oil: NIGHT.oil, wait: NIGHT.first, ev: null, cue: '', beds: {}, look: {}, bed: new Set(here(G).filter(p => P[p.id].kind === 'guest').map(p => p.id)), T: 0, lampK: 0, near: 1, key: null, seenSc: [], model, lm, seg: 8 };
+      N = { G, ...p, took: p.took, oil: rule(G).night, full: rule(G).night, wait: NIGHT.first, ev: null, cue: '', beds: {}, look: {}, bed: new Set(here(G).filter(p => P[p.id].kind === 'guest').map(p => p.id)), T: 0, lampK: 0, near: 1, key: null, seenSc: [], model, lm, seg: 8 };
       X.hold(3); await E.run(G, rules, { at: id => id === 'woodshed' ? Object.values(G.ppl).filter(p => p.st === 'locked').slice(0, 4) : id === 'hall' || id === 'yard' ? [] : abed(id).slice(0, SLEEP[id].length).filter(p => !isOut(p)), sc: null });
-      for (const e of p.list) loadActor(e.p.id, X.texCap()).then(a => e.p.fake && a.fake()).catch(() => { }); await fade(0, 1.4); X.hold(1.5); E.busy = false; E.live = true; return new Promise(r => N.res = r);
+      for (const e of p.list) loadActor(e.p.id, X.texCap()).then(a => e.p.fake && a.fake()).catch(() => { }); await fade(0, 1.4); X.hold(1.5); E.busy = false; E.live = true; tip('patrol'); return new Promise(r => N.res = r);
     }
   };
 }

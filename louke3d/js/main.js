@@ -6,6 +6,8 @@ import { AutoQ, LADDER } from './autoq.js';
 import { makeDay, makeFake, fakesIn, here, isIn, note } from './day.js';
 import { makeNight } from './night.js';
 import S from './day_data.js';
+import { DIFF, rule } from './rules.js';
+import { tip, closeTip, clearTips, tipsOn, setTips, HELP } from './tips.js';
 import { Post } from './post.js';
 import * as W from './world.js';
 import { makeKitchen, makeYard, makeShed, attachRooms } from './rooms.js';
@@ -85,14 +87,20 @@ function handsScene() { const sc = new THREE.Scene(); sc.background = new THREE.
 const zhou0 = async () => { const a = await loadActor('zhou', texCap()); try { await a.fake(); } catch (e) { console.error(e); } return a; };
 // ---------- 主畫面 ----------
 async function title() {
-  day.stop(); const sv = loadSave(); $('b-cont').hidden = !sv; if (sv) $('b-cont').textContent = `繼續（第${N3[sv.phase === 'day' ? sv.day - 1 : sv.day]}${sv.phase === 'day' ? '天' : '夜'}）`;
+  day.stop(); clearTips(); const sv = loadSave(); $('b-cont').hidden = !sv; if (sv) $('b-cont').textContent = `繼續（第${N3[sv.phase === 'day' ? sv.day - 1 : sv.day]}${sv.phase === 'day' ? '天' : '夜'}）`;
   clearFigs(); lampOn = 0; post.U.red.value = 0; post.U.glitch.value = 0; const a = put(st.street.sc, await zhou0()); a.fk?.set(1); a.group.position.set(-.34, 0, -1.45); a.group.rotation.y = .1; a.glow(1.7); a.play(a.fk ? 'lurk' : 'idle', 0); a.update(0, .5); a.look = cp; const h = a.headAt(new THREE.Vector3()).y; st.street.setDoor(1); cur = st.street; view([.06, h + .02, -.20], [.06, h - .10, -1.45], 36, { cut: 1 }); $('title').classList.add('on'); $('hud').classList.remove('on'); SFX.setAmbience('title');
 }
-$('b-start').onclick = async () => { SFX.init(); $('title').classList.remove('on'); await fade(1, .7); await play(newGame()); };
+// 選難度。回傳難度，關掉就是不玩了
+async function chooseDiff() {
+  const sv = loadSave(), last = store('louke3d_diff') || 'normal'; let v = null; const h = `<h2>開門之前</h2><p class="lb">選一種難度，這一局會一直用到底。</p><div class="diff">${Object.entries(DIFF).map(([k, d]) => `<button data-d="${k}" class="${k === last ? 'last' : ''}"><b>${d.n}</b><span>${d.d}</span><i>每天 ${d.ap} 次行動　巡樓燈油 ${Math.floor(d.night / 60)} 分${d.night % 60 ? ` ${d.night % 60} 秒` : ''}</i></button>`).join('')}</div><label class="ck"><input type="checkbox" id="d-tip" ${tipsOn() ? 'checked' : ''}> 遇到新的事時，顯示教學提示</label>${sv ? '<p class="lb">重新開始會蓋掉現在的存檔。</p>' : ''}<div class="row"><button data-x>返回</button></div>`, p = panel(h, 'wide');
+  $('panel-in').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { v = b.dataset.d; store('louke3d_diff', v); const on = $('d-tip').checked; if (on !== tipsOn()) setTips(on); closePanel(); }); await p; return v;
+}
+const begin = async (from) => { const d = await chooseDiff(); if (!d) return false; from?.(); $('title').classList.remove('on'); await fade(1, .7); play(newGame(d)); return true; };
+$('b-start').onclick = () => { SFX.init(); begin(); };
 $('b-cont').onclick = async () => { const g = loadSave(); if (!g) return; SFX.init(); $('title').classList.remove('on'); await fade(1, .7); await play(g); };
 $('b-fig').onclick = async () => { SFX.init(); $('title').classList.remove('on'); await cut(() => gallery()); };
 const qNow = () => qm === 'auto' ? `依流暢度自動調整，目前是「${Q[qk].n}」。` : `固定在「${Q[qk].n}」。`;
-$('b-set').onclick = $('gear').onclick = () => { SFX.init(); const v = SFX.getVolume(); panel(`<h2>設定</h2><p class="lb">畫質</p><div class="seg">${[['auto', { n: '自動' }], ...Object.entries(Q)].map(([k, q]) => `<button data-q="${k}" class="${k === qm ? 'sel' : ''}">${q.n}</button>`).join('')}</div><p class="tip" id="q-now">${qNow()}</p><label>背景聲<input id="v-m" type="range" min="0" max="1" step=".05" value="${v.music}"></label><label>音效<input id="v-s" type="range" min="0" max="1" step=".05" value="${v.sfx}"></label><div class="row"><button id="b-full">全螢幕</button><button data-x>關閉</button></div>`); $('panel-in').querySelectorAll('[data-q]').forEach(b => b.onclick = () => { setQ(b.dataset.q); $('q-now').textContent = qNow(); $('panel-in').querySelectorAll('[data-q]').forEach(x => x.classList.toggle('sel', x === b)); }); $('v-m').oninput = e => SFX.setVolume('music', +e.target.value); $('v-s').oninput = e => SFX.setVolume('sfx', +e.target.value); $('b-full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => toast('這個視窗不允許全螢幕，請按 F11。')); };
+$('b-set').onclick = $('gear').onclick = () => { SFX.init(); const v = SFX.getVolume(); panel(`<h2>設定</h2><p class="lb">畫質</p><div class="seg">${[['auto', { n: '自動' }], ...Object.entries(Q)].map(([k, q]) => `<button data-q="${k}" class="${k === qm ? 'sel' : ''}">${q.n}</button>`).join('')}</div><p class="tip" id="q-now">${qNow()}</p><label>背景聲<input id="v-m" type="range" min="0" max="1" step=".05" value="${v.music}"></label><label>音效<input id="v-s" type="range" min="0" max="1" step=".05" value="${v.sfx}"></label><label class="ck"><input type="checkbox" id="s-tip" ${tipsOn() ? 'checked' : ''}> 顯示教學提示</label><div class="row"><button id="b-help">玩法說明</button><button id="b-full">全螢幕</button><button data-x>關閉</button></div>`); $('s-tip').onchange = e => setTips(e.target.checked); $('b-help').onclick = () => panel(HELP, 'wide'); $('panel-in').querySelectorAll('[data-q]').forEach(b => b.onclick = () => { setQ(b.dataset.q); $('q-now').textContent = qNow(); $('panel-in').querySelectorAll('[data-q]').forEach(x => x.classList.toggle('sel', x === b)); }); $('v-m').oninput = e => SFX.setVolume('music', +e.target.value); $('v-s').oninput = e => SFX.setVolume('sfx', +e.target.value); $('b-full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => toast('這個視窗不允許全螢幕，請按 F11。')); };
 
 // ---------- 三夜三天 ----------
 let G; const N3 = ['一', '二', '三'], NIGHTS = 3, today = () => S.dates[G.day];   // G.day：已經過了幾個早上。第一夜是 0
@@ -100,16 +108,17 @@ const RUN = new Set(['f', 'asked', 'done_', 'lamp', 'lampUp', 'salted', 'handAsk
 const save = () => store('louke3d_save', JSON.stringify({ ...G, g: undefined, ppl: Object.fromEntries(Object.entries(G.ppl).map(([k, p]) => [k, Object.fromEntries(Object.entries(p).filter(([a]) => !RUN.has(a)))])) }));
 function loadSave() { try { const g = JSON.parse(store('louke3d_save') || 'null'); return g?.v === 1 && g.ppl && g.order ? g : null; } catch { return null; } }
 const person = id => ({ id, fake: false, tell: null, dtell: null, st: 'out', night: 0, aff: 0, chat: 0, said: [], notes: [], secret: false, known: false });
-function newGame() {
+function newGame(diff = 'normal') {
+  const R = DIFF[diff];
   const l = shuffle(Object.keys(P).filter(k => P[k].kind === 'guest')), order = [l.slice(0, 5), l.slice(5, 10), l.slice(10)], swap = (id, n) => { const a = order.findIndex(x => x.includes(id)); if (a === n) return; const i = order[a].indexOf(id), j = order[n].findIndex(x => x !== 'han'); [order[a][i], order[n][j]] = [order[n][j], order[a][i]]; };
   swap('han', 2); if (!order[0].includes('zhou') && !order[0].includes('su')) swap(Math.random() < .5 ? 'zhou' : 'su', 0); order.forEach(shuffle);   // 韓捕快的路引是初十簽的，第三夜才會到
   const ppl = {}; for (const k of Object.keys(P)) ppl[k] = person(k); for (const k of ['afu', 'qin', 'yagu']) ppl[k].st = 'in';
-  return { v: 1, day: 0, phase: 'night', order, ppl, coins: 300, lock: 1, talisman: 1, oil: 2, salt: 2, done: [], got: {}, freeChat: [], seen: [], ap: 0, half: 0, quests: {}, flags: {}, lovers: [], peach: 0 };
+  return { v: 1, day: 0, phase: 'night', order, ppl, diff, coins: R.coins, lock: R.lock, talisman: R.talisman, oil: R.oil, salt: R.salt, done: [], got: {}, freeChat: [], seen: [], ap: 0, half: 0, quests: {}, flags: {}, lovers: [], peach: 0 };
 }
 async function play(g) {
   G = window.__G = g; if (!st.hall) return;
   for (;;) {
-    if (G.phase === 'night') { save(); await night(); if (await deep()) return ending(true); G.day++; G.phase = 'day'; Object.assign(G, { ap: G.tired ? 7 : 8, tired: 0, half: 0, got: {}, freeChat: [], seen: [] }); const pages = dawn(); save(); day.prepare(G); SFX.dawn(); await narrate(pages); }
+    if (G.phase === 'night') { save(); await night(); if (await deep()) return ending(true); G.day++; G.phase = 'day'; Object.assign(G, { ap: rule(G).ap - (G.tired ? 1 : 0), tired: 0, half: 0, got: {}, freeChat: [], seen: [] }); const pages = dawn(); save(); day.prepare(G); SFX.dawn(); await narrate(pages); }
     else day.prepare(G);
     await day.run(G); $('hud').classList.remove('on'); hideDialog(); if (G.day >= NIGHTS) return ending(fakesIn(G).length * 2 > here(G).length + 1); G.phase = 'night';
   }
@@ -119,8 +128,8 @@ $('b-notice').onclick = () => G.phase === 'day' ? day.book() : panel(noticeHtml(
 function docHtml(p) { const d = P[p.id].doc, b = p.fake && p.tell === 'doc' ? G.tells.doc.id : '', r = (a, v) => `<p><span>${a}</span>${v}</p>`; return `<h2>路　引</h2>${r('姓名', d.name)}${r('籍貫', d.from)}${r('年歲', d.age)}${r('面貌', b === 'face' ? d.faceBad : d.face)}${r('事由', d.purpose)}${r('簽發', D.era + (b === 'date' ? d.dateBad : d.date))}<p class="note">右給沿途關津，驗明放行。今日是${D.era}${today()}。</p><div class="seal ${b === 'seal' ? 'bad' : ''}">${d.seal.replace('\n', '<br>')}</div>${G.flags?.sealCopy ? `<p class="note">你對過韓捕快留下的拓本：${b === 'seal' ? '印文不對，這枚印是假的。' : '印文相符。'}</p>` : ''}<button class="ok" data-x>交還</button>`; }
 
 async function night() {
-  const n = G.day, ids = G.order[n], nf = Math.random() < .5 ? 2 : 3, fk = shuffle([...ids]).slice(0, nf); Object.assign(G, { oil: 2, salt: 2 + (G.saltUp || 0), tells: { eye: rnd(D.tells.eye), hand: rnd(D.tells.hand), doc: rnd(D.tells.doc) } });
-  G.g = ids.map(id => Object.assign(G.ppl[id], person(id), { night: n + 1, asked: new Set() })); const k = shuffle(['eye', 'hand', 'doc']), sly = Math.random() < [.5, .6, .7][n] ? fk[0] : null;   // sly：三端破綻都不顯的，只能靠鹽茶、問話和白天慢慢看
+  const n = G.day, ids = G.order[n], R = rule(G), nf = Math.random() < .5 ? R.fakes[0] : R.fakes[1], fk = shuffle([...ids]).slice(0, nf); Object.assign(G, { oil: R.oil, salt: R.salt + (G.saltUp || 0), tells: { eye: rnd(D.tells.eye), hand: rnd(D.tells.hand), doc: rnd(D.tells.doc) } });
+  G.g = ids.map(id => Object.assign(G.ppl[id], person(id), { night: n + 1, asked: new Set() })); const k = shuffle(['eye', 'hand', 'doc']), sly = Math.random() < R.sly[n] ? fk[0] : null;   // sly：三端破綻都不顯的，只能靠鹽茶、問話和白天慢慢看
   for (const id of fk) { const p = G.ppl[id]; let t = null; if (id !== sly) { t = k.pop(); if (P[id].blind && t === 'eye') { t = k.pop() || 'doc'; k.push('eye'); } } makeFake(p, t); }
   (async () => { for (const i of ids) try { await loadActor(i, texCap()); } catch { } })();   // 一位一位先下載；真的要用時還沒好，叩門前會等
   SFX.setAmbience('quiet'); SFX.setUnease(0); clearFigs(); st.street.setDoor(0); cur = st.street; V.shut({ cut: 1 }); $('hud').classList.remove('on');
@@ -133,7 +142,7 @@ async function knock(p, i) {
   clearFigs(); hud(i); st.street.setDoor(0); V.shut(); let a, w = setTimeout(() => say('', '雨聲裡，有腳步聲慢慢靠近。'), 1200); for (;;) { try { a = await loadActor(p.id, texCap()); break; } catch (e) { console.error(e); clearTimeout(w); await new Promise(r => { say('', '角色模型下載失敗，請檢查網路。'); acts([{ t: '重新下載', f: () => { acts([]); r(); } }]); }); } } clearTimeout(w); hideDialog();
   p.f = put(st.street.sc, a); a.group.position.set(0, 0, OUT); a.group.rotation.y = 0; a.glow(2.0); a.update(0, .5); p.h = a.headAt(new THREE.Vector3()).y; a.look = cp; a.lookMax = .9; auto.hold(1.5);
   await sleep(900); SFX.knock(); for (const d of [0, 320, 320]) setTimeout(() => shake = .03, d); await say('', '叩、叩、叩。', true);
-  SFX.door(); V.guest(p, { k: 1.7 }); a.play('bow', 0); await tween(1.3, k => st.street.setDoor(k)); tween(Math.max(.3, a.len('bow') - 1.6), () => { }).then(() => { if (p.f === a && a.move === 'bow') a.play('idle', .5); }); const done = new Promise(r => p.done = r); door(p); say(P[p.id].name, P[p.id].knock); const open = await done; hideDialog(); lampOn = 0; a.eyes(0);
+  SFX.door(); V.guest(p, { k: 1.7 }); a.play('bow', 0); await tween(1.3, k => st.street.setDoor(k)); tween(Math.max(.3, a.len('bow') - 1.6), () => { }).then(() => { if (p.f === a && a.move === 'bow') a.play('idle', .5); }); const done = new Promise(r => p.done = r); door(p); say(P[p.id].name, P[p.id].knock); tip(['door', 'salt', 'sly'][i]); const open = await done; for (const k of ['door', 'salt', 'sly']) closeTip(k); hideDialog(); lampOn = 0; a.eyes(0);
   if (open) { view([.72, 1.5, 1.7], [-.1, 1.15, -1], 40, { k: 1.8 }); await say('', `你拉開門閂。\n${P[p.id].name}跨過門檻，走進了歸雁樓。`, true); hideDialog(); const v = Math.max(.6, ACTORS[p.id].pace * 1.35), D = 1.9; a.look = null; a.walk = v; await Promise.all([tween(D / v, k => { a.group.position.z = OUT + D * k; }, k => k), sleep(Math.max(300, D / v * 1000 - 900)).then(() => fade(1, .8))]); }
   else { a.look = cp; SFX.door(); V.shut({ k: 1.6 }); await tween(.9, k => st.street.setDoor(1 - k)); await say('', '你沒有開門。\n門外靜了很久，腳步聲才慢慢遠去。', true); await fade(1, .5); }
   p.f = null; hideDialog(); clearFigs(); a.reset(); st.street.setDoor(0); V.shut({ cut: 1 }); if (i < 4) { await sleep(350); await fade(0, .8); }
@@ -164,7 +173,7 @@ async function deep() {
   if (F.length * 2 > here(G).length + 1) { await scare(rnd(F)); return true; }
   // 提燈巡樓：自己去看是什麼聲音；不去就照舊，隔天才知道
   acts([{ t: '提燈出去巡樓', c: 'yes', f: () => go1(1) }, { t: '關好房門，睡覺', f: () => go1(0) }]); let go1; const pick1 = new Promise(r => go1 = v => { acts([]); r(v); }); say('', '樓裡好像有動靜。\n要提著燈，出去看看嗎？'); const out = guest.length ? await pick1 : 0; hideDialog();
-  let took = null; if (out) { const r = await patrol.run(G); SFX.setAmbience('quiet'); if (r.lost) { took = r.lost; makeFake(took); took.swap = G.day + 1; } if (!took) { await narrate([r.saved ? `你回房躺下。\n今晚，有個人因為你還活著。` : '你回房躺下，把門閂推到底。\n雨下了一整夜。']); return false; } } else for (const f of F) if (Math.random() < .25 && !took) { const v = guest.filter(p => !p.fake); if (v.length) { took = rnd(v); makeFake(took); took.swap = G.day + 1; } }
+  let took = null; if (out) { const r = await patrol.run(G); SFX.setAmbience('quiet'); if (r.lost) { took = r.lost; makeFake(took); took.swap = G.day + 1; } if (!took) { await narrate([r.saved ? `你回房躺下。\n今晚，有個人因為你還活著。` : '你回房躺下，把門閂推到底。\n雨下了一整夜。']); return false; } } else for (const f of F) if (Math.random() < rule(G).take * .85 && !took) { const v = guest.filter(p => !p.fake); if (v.length) { took = rnd(v); makeFake(took); took.swap = G.day + 1; } }
   if (took) { SFX.sting(); await narrate(['三更時分，走廊上傳來拖行的聲音。\n有扇門開了，又關上。', '之後，什麼聲音也沒有了。']); } else if (guest.length) { const w = rnd(guest); await narrate([rnd(w.id === 'yagu' ? S.mute.nightQuiet : S.nightEvents).replace(/\{n\}/g, P[w.id].name)]); } else await narrate(['這一夜，歸雁樓很安靜。\n只有雨聲。']);
   G.dreamt ||= []; const pool = guest.filter(p => !G.dreamt.includes(p.id)).flatMap(p => p.fake ? [p, p, p] : [p]); if (pool.length && Math.random() < (F.length ? .8 : .4)) { const p = rnd(pool); G.dreamt.push(p.id); await narrate(['你睡著了。\n你做了一個夢。']); await scare(p); await narrate(['你猛地驚醒，渾身是汗。\n窗外只有雨聲。……只是夢吧？']); }
   return false;
@@ -183,11 +192,11 @@ function dawn() {
   pg.push((k ? `你在櫃台點收昨夜的房錢：${k} 位客人，共 ${cash + paper} 文。` + (paper ? `\n可是有 ${paper} 文……摸起來是紙做的。\n樓裡有人付的是冥錢。` : '\n每一枚都是真銅錢。') : '昨夜沒有付現錢的客人。') + `\n你手上還有 ${G.coins} 文。`); return pg;
 }
 async function ending(lost) {
-  store('louke3d_save', ''); const all = G.order.flat().map(id => G.ppl[id]).filter(p => p.night), F = fakesIn(G), l = (F.length ? [...shuffle([...F]), ...shuffle(here(G).filter(p => !p.fake))] : shuffle(here(G))).slice(0, 5); await fade(1, .5); await loadHall(l, lost || F.length);
+  clearTips(); store('louke3d_save', ''); const all = G.order.flat().map(id => G.ppl[id]).filter(p => p.night), F = fakesIn(G), l = (F.length ? [...shuffle([...F]), ...shuffle(here(G).filter(p => !p.fake))] : shuffle(here(G))).slice(0, 5); await fade(1, .5); await loadHall(l, lost || F.length);
   await say('', lost ? '樓裡的畫皮多過了活人。牠們不再假裝了。' : F.length ? '第三天的黃昏，大堂裡站滿了人。\n有人在笑。' : '第三天的黃昏，雨停了一會兒。\n你數了兩遍，一個也沒有多，一個也沒有少。', true); hideDialog(); if (!lost) { const ep = day.quest.epilogues(G); if (ep.length) { await fade(1, .8); await narrate(ep); await fade(0, .8); } }
   const ok = p => p.fake ? !isIn(p) : ['in', 'left'].includes(p.st), tn = { eye: '破綻在眼睛', hand: '破綻在雙手', doc: '破綻在路引' }, fate = { in: '留在樓裡', refused: '擋在門外', expelled: '被你趕走', locked: '關在柴房', taken: '縣衙領走', dead: '死了', left: '離開了' }, good = all.filter(ok).length;
-  await panel(`<h2>${lost ? '屠　樓' : F.length ? `樓裡還有 ${F.length} 張畫皮` : '歸雁樓守住了'}</h2><p>${lost ? '那一夜，歸雁樓裡沒有一個人活到天亮，包括你。<br>' : ''}${all.length} 個人叩過門，你看對了 ${good} 個。</p><div class="res">${all.map(p => `<div class="${ok(p) ? 'k' : 'x'}"><b>${esc(P[p.id].name)}</b><i>${p.fake ? '畫皮，' + (p.swap ? `第${N3[p.swap - 1]}夜在樓裡被換掉` : tn[p.tell] || '三端破綻都沒有露') : '活人'}</i><em>${fate[p.st]}</em></div>`).join('')}</div><div class="row"><button data-x>看完了</button></div>`, 'wide lock');
-  acts([{ t: '重新開門', c: 'yes', f: async () => { hideDialog(); await fade(1, .6); play(newGame()); } }, { t: '回主畫面', f: async () => { hideDialog(); await cut(title); } }]); $('dialog').classList.add('on', 'bare'); $('who').textContent = $('text').textContent = '';
+  await panel(`<h2>${lost ? '屠　樓' : F.length ? `樓裡還有 ${F.length} 張畫皮` : '歸雁樓守住了'}</h2><p>${lost ? '那一夜，歸雁樓裡沒有一個人活到天亮，包括你。<br>' : ''}${all.length} 個人叩過門，你看對了 ${good} 個。　難度：${rule(G).n}</p><div class="res">${all.map(p => `<div class="${ok(p) ? 'k' : 'x'}"><b>${esc(P[p.id].name)}</b><i>${p.fake ? '畫皮，' + (p.swap ? `第${N3[p.swap - 1]}夜在樓裡被換掉` : tn[p.tell] || '三端破綻都沒有露') : '活人'}</i><em>${fate[p.st]}</em></div>`).join('')}</div><div class="row"><button data-x>看完了</button></div>`, 'wide lock');
+  acts([{ t: '重新開門', c: 'yes', f: () => begin(hideDialog) }, { t: '回主畫面', f: async () => { hideDialog(); await cut(title); } }]); $('dialog').classList.add('on', 'bare'); $('who').textContent = $('text').textContent = '';
 }
 async function loadHall(l, dark) {
   clearFigs(); const H = st.hall, sp = [[-.62, -.6, .05], [1.5, -2.6, -.2], [-2.6, -3.4, .25], [.45, -5.4, 0], [-1.35, -6.6, .1]]; H.setDay(0); for (let i = 0; i < l.length; i++) { const p = l[i], a = put(H.sc, await loadActor(p.id, day.texCap())); a.group.position.set(sp[i][0], 0, sp[i][1]); a.group.rotation.y = sp[i][2]; a.glow(dark ? 1.35 : 1.9); if (p.fake) { try { (await a.fake()).set(1); a.play('lurk', 0); a.look = cp; a.lookMax = 1.5; } catch (e) { console.error(e); } } a.update(0, Math.random() * 3); }

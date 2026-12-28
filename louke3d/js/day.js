@@ -6,6 +6,8 @@ import { Npc, Nav } from './crowd.js';
 import { SOLID, BOUND, STATIONS, UPSOLID, UPBOUND, UPSTATIONS, STAIR, UPY } from './world.js';
 import { luggage } from './rooms.js';
 import { makeQuests } from './quests.js';
+import { rule } from './rules.js';
+import { tip, closeTip } from './tips.js';
 
 const pick = a => a[Math.random() * a.length | 0], shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), clampA = v => Math.max(-3, Math.min(5, v)), hearts = n => n > 0 ? '♥'.repeat(n) + '♡'.repeat(5 - n) : n < 0 ? '記恨你' : '♡♡♡♡♡';
@@ -24,7 +26,7 @@ export function cond(G, t) { // 原作的條件文字：【id？在樓裡時的�
 // 住哪裡：原作沒有分配房間的人補上。行李照這個順序放在各房間的 beds
 const LODGE = { tou: 'kitchen', chen: 'kitchen', wang: 'room2' }, roomOf = id => LODGE[id] || S.people[id].room, PN = { hall: '大堂', up: '二樓', kitchen: '灶房', room1: '天字房', room2: '地字房', room3: '雅間', yard: '後院', woodshed: '柴房' };
 const lodgers = id => Object.keys(S.people).filter(k => S.people[k].kind === 'guest' && roomOf(k) === id);
-export const note = (p, t) => { if (!p.notes.includes(t)) p.notes.push(t); };
+export const note = (p, t) => { if (!p.notes.includes(t)) { p.notes.push(t); tip(p.notes.length > 1 ? 'dispose' : 'book'); } };
 
 // 腳下的影子：一塊柔邊的暗色，跟著人走
 const blobT = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 4, 32, 32, 32); r.addColorStop(0, 'rgba(0,0,0,.95)'); r.addColorStop(.45, 'rgba(0,0,0,.72)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
@@ -85,7 +87,7 @@ export function makeDay(X) {
     for (const [p, a] of l) if (isIn(p) || id === 'woodshed' && p.st === 'locked') await seat1(q, p, a, p.loc === 'corridor' ? navUp : q.navs[0], seats[p.id]);
     if (id === 'hall' && scene && !scene.who.every(id => q.npcs.some(n => n.id === id))) scene = null;
     if (H.beds) bags(q, id, H.beds.map(b => ({ ...b, wx: b.x, wz: b.z, wat: b.at })), H.sc, q.navs[0], 0); if (H.lock) H.lock.visible = Object.values(G.ppl).some(p => p.st === 'locked'); if (H.chains) H.chains.forEach((g, i) => { g.visible = !!H.stations[i].by; g.userData.empty.visible = !g.visible; }); if (H.feet) H.feet.visible = G.foot?.d !== G.day;
-    if (H.bowls) H.bowls.forEach((g, i) => g.visible = i < G.left); quest.dress(id);
+    if (H.bowls) H.bowls.forEach((g, i) => g.visible = i < (rule(G).vague && G.left ? 4 : G.left)); quest.dress(id);
   }
   async function seat1(q, p, a, nv, s) { // 把一個人放到站位上
     if (p.known) try { await a.fake(); } catch (e) { console.error(e); }
@@ -108,11 +110,11 @@ export function makeDay(X) {
   }
   // 換地方：畫面全黑時換場景。離開灶房、後院就收掉裡面的人，大堂的人留著
   async function go(id) {
-    const from = pl.id, my = ++trip; live = false; busy = true; keys.clear(); F.path = null; goal = null; F.vx = F.vz = 0; $('hint').classList.remove('on'); X.hideDialog(); SFX.door(); X.hold(3); await X.fade(1, .35); const w = setTimeout(() => toast('你推開了門……'), 900);
+    const from = pl.id, my = ++trip; live = false; busy = true; keys.clear(); F.path = null; goal = null; F.vx = F.vz = 0; X.hideDialog(); SFX.door(); X.hold(3); await X.fade(1, .35); const w = setTimeout(() => toast('你推開了門……'), 900);
     const old = pl, q = place(id); if (id !== 'hall') await stage(id); clearTimeout(w); if (my !== trip || !on) return; if (old.id === 'hall') old.npcs.forEach(n => X.drop(n.a)); else clear(old);
     pl = q; npcs = q.npcs; F.lv = 'dn'; F.y = 0; if (id === 'hall') { npcs.forEach(n => X.keep(n.a)); Object.assign(F, { x: 0, z: -14, yaw: Math.PI }); } else Object.assign(F, q.sc.exits?.find(e => e.to === from)?.back || q.sc.spawn); F.pitch = -.08; const c = nav().push({ x: F.x, z: F.z }, .25, circles()); F.x = c.x; F.z = c.z;
     X.setCur(q.sc); SFX.setAmbience(q.sc.out ? 'outdoor' : night ? 'quiet' : 'indoor'); night?.enter(); snap(); hud(); X.hold(2); await X.fade(0, .5); if (my !== trip || !on) return; if (night) { busy = false; live = true; return; } if (id === 'kitchen' && G.left && npcs.some(n => n.id === 'qin') && G.bk !== G.day + '/' + G.half) { await bowls(); return; }
-    if (id === 'woodshed' && !npcs.length) { await say('', '柴堆疊得老高，角落的鐵鍊空著。', true); X.hideDialog(); if (my !== trip || !on) return; } busy = false; live = true;
+    if (id === 'woodshed') tip('shed'); if (id === 'woodshed' && !npcs.length) { await say('', '柴堆疊得老高，角落的鐵鍊空著。', true); X.hideDialog(); if (my !== trip || !on) return; } busy = false; live = true;
   }
 
   // ---- 走動 ----
@@ -138,7 +140,7 @@ export function makeDay(X) {
       if (L) { F.path = null; goal = null; const v = k('ShiftLeft') || k('ShiftRight') ? 2.7 : 1.75; wx *= v / L; wz *= v / L; }
       else if (F.path) { const q = F.path[0], dx = q.x - F.x, dz = q.z - F.z, d = Math.hypot(dx, dz); if (goal?.a && far(goal) < 1.7) { const g = goal; goal = null; F.path = null; talk(g); return; } if (d < .12) { F.path.shift(); if (!F.path.length) { F.path = null; if (goal) { const g = goal; goal = null; if (far(g) < 2.6) { fire(g); return; } if (F.tries++ < 6) chase(g); } } } else { const v = F.lv === 'st' ? 1.5 : 2; wx = dx / d * v; wz = dz / d * v; F.yaw += wrap(Math.atan2(dx, -dz) - F.yaw) * (1 - Math.exp(-dt * 3)); } }
       if (L || F.path || dr) F.turn = null; else if (F.turn != null) { const a = wrap(F.turn - F.yaw); F.yaw += a * (1 - Math.exp(-dt * 4)); if (Math.abs(a) < .02) F.turn = null; }   // 開門時轉向房門
-      const e = 1 - Math.exp(-dt * 10); F.vx += (wx - F.vx) * e; F.vz += (wz - F.vz) * e; const p = move({ x: F.x + F.vx * dt, z: F.z + F.vz * dt }), m = Math.hypot(p.x - F.x, p.z - F.z); if (F.path && m < .25 * dt) { F.stuck = (F.stuck || 0) + dt; if (F.stuck > .7) { const g = goal; F.path = null; goal = null; F.stuck = 0; if (g && F.tries++ < 6) { if (far(g) < 2.6) { fire(g); return; } chase(g); } } } else F.stuck = 0; F.x = p.x; F.z = p.z; const y = F.lv === 'up' ? UPY : F.lv === 'st' ? Math.max(0, Math.min(UPY, (F.x + 1.187) * .756)) : 0; F.y += (y - F.y) * (1 - Math.exp(-dt * 14)); moved += m; F.bob += m * 5.2; if (moved > 3) $('hint').classList.remove('on'); snap(); C.p.y += Math.sin(F.bob) * .012; cp.y = C.p.y;
+      const e = 1 - Math.exp(-dt * 10); F.vx += (wx - F.vx) * e; F.vz += (wz - F.vz) * e; const p = move({ x: F.x + F.vx * dt, z: F.z + F.vz * dt }), m = Math.hypot(p.x - F.x, p.z - F.z); if (F.path && m < .25 * dt) { F.stuck = (F.stuck || 0) + dt; if (F.stuck > .7) { const g = goal; F.path = null; goal = null; F.stuck = 0; if (g && F.tries++ < 6) { if (far(g) < 2.6) { fire(g); return; } chase(g); } } } else F.stuck = 0; F.x = p.x; F.z = p.z; const y = F.lv === 'up' ? UPY : F.lv === 'st' ? Math.max(0, Math.min(UPY, (F.x + 1.187) * .756)) : 0; F.y += (y - F.y) * (1 - Math.exp(-dt * 14)); moved += m; F.bob += m * 5.2; if (moved > 5) closeTip('walk'); snap(); C.p.y += Math.sin(F.bob) * .012; cp.y = C.p.y;
     }
     night?.tick(dt); tags();
   }
@@ -171,8 +173,8 @@ export function makeDay(X) {
     if (!live) { quest.marks(null); $('b-ear').hidden = true; $('tag').classList.remove('on'); $('tag2').classList.remove('on'); hot = null; return; }
     let h = ptr && !dr ? aim(ptr.x, ptr.y).n : null; if (!h) { let b = .62; for (const n of npcs) { const dx = n.pos.x - F.x, dz = n.pos.z - F.z, d = far(n), a = Math.abs(wrap(Math.atan2(dx, -dz) - F.yaw)); if (d < 2.6 && a < b && seen(headOf(n))) { b = a; h = n; } } if (!h) { b = .5; for (const s of spots()) if (far(s) < (s.g ? 1.7 : 2.1)) { const a = hv.copy(s.pos).sub(eye).angleTo(D); if (a < b && (s.room && !s.g || seen(s.pos))) { b = a; h = s; } } } } hot = h; cv.style.cursor = h ? 'pointer' : '';
     if (h) put($('tag'), h, `${h.a ? nm(h.p) : h.n}　${far(h) < (h.a ? 2.6 : 2.1) ? `${TOUCH ? '點一下' : '按 E '}${h.a ? night ? night.verb(h) : '說話' : h.v}` : '點一下走過去'}`, h.a ? .26 : h.g ? .2 : .3); else $('tag').classList.remove('on');
-    const s = scene && pl.id === 'hall' && F.lv === 'dn' && npcs.find(n => n.id === scene.who[0]); quest.marks(seen, headOf, put); if (s && s !== h && Math.hypot(s.pos.x - F.x, s.pos.z - F.z) < 8) put($('tag2'), s, '似乎在談什麼……', .3); else $('tag2').classList.remove('on');
-    const ear = !night && pl.id === 'hall' && F.lv === 'up' && pl.fixed.find(s => s.room && !s.room.tgt && far(s) < 1.9); door1 = ear?.room; $('b-ear').hidden = !door1; if (door1) $('hint').classList.remove('on');
+    if (F.lv === 'up' && !night) tip('up'); const s = scene && pl.id === 'hall' && F.lv === 'dn' && npcs.find(n => n.id === scene.who[0]); quest.marks(seen, headOf, put); if (s && s !== h && Math.hypot(s.pos.x - F.x, s.pos.z - F.z) < 8) put($('tag2'), s, '似乎在談什麼……', .3); else $('tag2').classList.remove('on');
+    const ear = !night && pl.id === 'hall' && F.lv === 'up' && pl.fixed.find(s => s.room && !s.room.tgt && far(s) < 1.9); door1 = ear?.room; $('b-ear').hidden = !door1;
   }
 
   // ---- 說話 ----
@@ -183,14 +185,14 @@ export function makeDay(X) {
     const block = b => npcs.some(m => { if (m === n || lvOf(m) !== lvOf(n)) return false; const dx = m.pos.x - n.pos.x, dz = m.pos.z - n.pos.z, k = dx * Math.sin(b) + dz * Math.cos(b); return k > .15 && k < d + .35 && Math.abs(dx * Math.cos(b) - dz * Math.sin(b)) < .42; }); a += (seat ? [0, .35, -.35, .7, -.7] : [0, .5, -.5, 1, -1, 1.6, -1.6]).find(o => !block(a + o)) ?? 0; if (seat) { hp.y = Math.max(.8 + n.nav.y, hp.y); } let x = hp.x + Math.sin(a) * d, z = hp.z + Math.cos(a) * d; if (pl.id !== 'hall' || n.nav.box) { const B = n.nav.box || n.nav.bound; x = Math.max(B[0] + .1, Math.min(B[1] - .1, x)); z = Math.max(B[2] + .1, Math.min(B[3] - .1, z)); } view([x, hp.y + .06, z], [hp.x, hp.y - low, hp.z], 38, { k: 3.2, par: .5, sway: .5 }); return { x, z };
   }
   async function talk(n) {
-    if (!live || busy) return; if (night) return night.talk(n); live = false; busy = true; keys.clear(); F.path = null; $('hint').classList.remove('on'); cv.style.cursor = ''; n.stop(); if (scene?.who.includes(n.id)) for (const id of scene.who) { const o = npcs.find(m => m.id === id); if (o && o !== n) o.stop(); }
+    if (!live || busy) return; if (night) return night.talk(n); live = false; busy = true; keys.clear(); F.path = null; cv.style.cursor = ''; n.stop(); closeTip('walk'); tip('talk'); if (scene?.who.includes(n.id)) for (const id of scene.who) { const o = npcs.find(m => m.id === id); if (o && o !== n) o.stop(); }
     const back = Math.abs(wrap(Math.atan2(cp.x - n.pos.x, cp.z - n.pos.z) - n.yaw)) > 1.5; if (back && n.a.seated(n.a.move)) { await X.fade(.92, .16); const q = look(n); C.p.set(q.x, C.p.y, q.z); cp.copy(C.p); cl.copy(C.l); await sleep(60); X.fade(0, .3); } else look(n); let leave = false, first = true; const p = n.p;
     while (!leave && npcs.includes(n) && G.ap > 0) { npcs.forEach(m => m.watch = null); look(n); const c = await (p.st === 'locked' ? lockMenu(n) : menu(n, first)); first = false; if (!c) break; leave = await c(); }
-    X.hideDialog(); npcs.forEach(m => m.talk && m.resume()); await afterTalk(n);
+    X.hideDialog(); npcs.forEach(m => m.talk && m.resume()); await afterTalk(n); if (on && live) tip('places');
   }
   async function afterTalk(n) { // 回到走動：站在剛才鏡頭的位置，免得畫面跳一下
     if (n.a) { F.lv = lvOf(n); F.y = n.nav.y; } const q = nav().push(n.a ? { x: C.p.x, z: C.p.z } : { x: F.x, z: F.z }, .25, circles()); F.x = q.x; F.z = q.z; const tx = n.pos.x - F.x, tz = n.pos.z - F.z; F.yaw = Math.atan2(tx, -tz); F.pitch = n.g ? -.35 : -.08; F.vx = F.vz = 0;
-    if (!night && G.ap <= 0) { busy = false; return finish(); } if (!night && G.ap <= DAY.ap / 2 && !G.half) { await noon(); busy = false; live = true; return; } C.p.set(F.x, EY + F.y, F.z); C.l.copy(C.p).add(dirv(D)); C.f = 56; await sleep(380); busy = false; if (on) live = true;
+    if (!night && G.ap <= 0) { busy = false; return finish(); } if (!night && G.ap <= rule(G).ap / 2 && !G.half) { await noon(); busy = false; live = true; return; } C.p.set(F.x, EY + F.y, F.z); C.l.copy(C.p).add(dirv(D)); C.f = 56; await sleep(380); busy = false; if (on) live = true;
   }
   const spend = (n = 1) => { G.ap = Math.max(0, G.ap - n); hud(); };
   const ask1 = (who, t, l) => new Promise(r => { acts(l.map(o => ({ ...o, f: () => { acts([]); r(o.v); } }))); say(who, t); });
@@ -236,7 +238,7 @@ export function makeDay(X) {
     for (;;) { const l = ['lock', 'talisman'].map(k => ({ k, n: S.items[k].name, c: Math.ceil(S.items[k].price * DAY.mark), d: S.items[k].desc })), k = await ask1('秦嬸', `「要買什麼，我順路帶回來。」\n${l.map(o => `${o.n}：${o.d}`).join('\n')}`, [...l.map(o => ({ t: `${o.n}（${o.c} 文，有 ${G[o.k]}）`, off: G.coins < o.c, v: o })), { t: '不用了', e: 1, v: null }]); if (!k) return; G.coins -= k.c; G[k.k]++; hud(); }
   }
   // ---- 門、行李、碗 ----
-  const begin = () => { live = false; busy = true; keys.clear(); F.path = null; goal = null; F.vx = F.vz = 0; $('hint').classList.remove('on'); cv.style.cursor = ''; }, end1 = g => { X.hideDialog(); if (pl.sc.peek) pl.sc.peek.intensity = 0; return afterTalk(g); };
+  const begin = () => { live = false; busy = true; keys.clear(); F.path = null; goal = null; F.vx = F.vz = 0; cv.style.cursor = ''; }, end1 = g => { X.hideDialog(); if (pl.sc.peek) pl.sc.peek.intensity = 0; return afterTalk(g); };
   if (TOUCH) $('b-ear').textContent = '貼門偷聽'; $('b-ear').onclick = () => { if (door1) eaves(door1); };
   async function eaves(d) { // 站在門口偷聽。房裡沒人就不花行動
     if (!live || busy) return; begin(); const g = pl.fixed.find(s => s.room === d); view([4.72, UPY + 1.42, d.z + .75], [5.5, UPY + 1.30, d.z - .05], 48, { k: 2.4, par: .3, sway: .3 }); const l = here(G).filter(p => p.loc === d.id); await say('偷聽', `你把耳朵貼在${d.n}的門上。`, true); if (!l.length) { await say('偷聽', '裡頭一點聲音也沒有。\n房裡沒有人。', true); return end1(g); }
@@ -250,9 +252,9 @@ export function makeDay(X) {
     if (!old) { spend(); const odd = p.fake && Math.random() < .7; p.bag = { d: G.day, t: odd ? fill(pick(S.searchFake), p) : S.people[p.id].belongings }; if (odd) note(p, '搜房找到：' + p.bag.t); } await say('搜房', p.bag.t, true); return end1(b);
   }
   async function bowls() { // 收回來的碗：剩幾碗，樓裡就有幾個不吃飯的
-    begin(); const g = pl.fixed.find(s => s.n === '收回來的碗'), k = G.left, q = npcs.find(n => n.id === 'qin'), T = S.bowls; G.bk = G.day + '/' + G.half; view([pl.sc.bowlAt.sx + .1, 1.62, pl.sc.bowlAt.sz], [g.pos.x - .1, .78, g.pos.z - .1], 46, { k: 2.6, par: .5, sway: .4 });
-    if (!k) await say('', '桌上的碗都空了，疊得整整齊齊。\n這頓飯，大家都吃完了。', true); else if (q) { await say('秦嬸', `「${(G.bowlsSeen ? T.bowls : T.bowlsFirst).split('「')[1].replace('{k}', T.num[Math.min(k, 10)])}`, true); G.bowlsSeen = true; } else await say('', `桌上擺著${T.num[Math.min(k, 10)]}碗飯，筷子還插得好好的，碰都沒人碰。`, true);
-    if (k) G.cnt = { d: G.day, h: G.half, k }; return end1(g);
+    begin(); const g = pl.fixed.find(s => s.n === '收回來的碗'), k = G.left, q = npcs.find(n => n.id === 'qin'), T = S.bowls, num = rule(G).vague ? k > 2 ? '好幾' : '幾' : T.num[Math.min(k, 10)]; G.bk = G.day + '/' + G.half; view([pl.sc.bowlAt.sx + .1, 1.62, pl.sc.bowlAt.sz], [g.pos.x - .1, .78, g.pos.z - .1], 46, { k: 2.6, par: .5, sway: .4 });
+    if (!k) await say('', '桌上的碗都空了，疊得整整齊齊。\n這頓飯，大家都吃完了。', true); else if (q) { await say('秦嬸', `「${(G.bowlsSeen ? T.bowls : T.bowlsFirst).split('「')[1].replace('{k}', num)}`, true); G.bowlsSeen = true; } else await say('', `桌上擺著${num}碗飯，筷子還插得好好的，碰都沒人碰。`, true);
+    if (k) G.cnt = { d: G.day, h: G.half, k, t: num }; return end1(g);
   }
   const clue = t => { (G.clues ||= []).push({ d: G.day, t }); };
   async function feet() { // 井邊的濕腳印：順著走，看停在哪間房門口。七成是真的
@@ -295,12 +297,12 @@ export function makeDay(X) {
   }
 
   // ---- 時辰 ----
-  const hud = () => { if (night) return night.hud(PN[whereN()]); $('b-dusk').textContent = '入夜'; $('h-info').textContent = `${S.dates[G.day]}　${G.half ? '午後' : '上午'}　${PN[whereN()]}`; $('h-items').textContent = `行動 ${'●'.repeat(G.ap)}${'○'.repeat(DAY.ap - G.ap)}　銅錢 ${G.coins} 文　銅鎖 ${G.lock}　硃砂符 ${G.talisman}${G.peach ? `　桃木釘 ${G.peach}` : ''}`; $('b-notice').textContent = '住客簿'; $('b-dusk').hidden = false; };
+  const hud = () => { if (night) return night.hud(PN[whereN()]); $('b-dusk').textContent = '入夜'; $('h-info').textContent = `${S.dates[G.day]}　${G.half ? '午後' : '上午'}　${PN[whereN()]}`; $('h-items').textContent = `行動 ${'●'.repeat(G.ap)}${'○'.repeat(Math.max(0, rule(G).ap - G.ap))}　銅錢 ${G.coins} 文　銅鎖 ${G.lock}　硃砂符 ${G.talisman}${G.peach ? `　桃木釘 ${G.peach}` : ''}`; $('b-notice').textContent = '住客簿'; $('b-dusk').hidden = false; };
   const home = () => { trip++; F.room = null; if (st.hall.wet) st.hall.wet.visible = true; SFX.setAmbience(night ? 'quiet' : 'indoor'); pl = place('hall'); npcs = pl.npcs; X.setCur(pl.sc); Object.assign(F, START); };
   async function noon() { live = false; G.half = 1; X.hold(3); await X.fade(1, .6); wipe(); prepare(G); await loading; await stage('hall'); home(); snap(); hud(); await X.narrate(['午後，雨小了一陣，又大了起來。\n客人們四處走動，換了地方。']); await X.fade(0, .8); X.hold(1.5); }
   function book() {
     const l = Object.values(G.ppl).filter(p => p.night || S.people[p.id].kind === 'staff'), at = p => p.st === 'locked' ? '關在柴房' : p.st === 'expelled' ? '被你趕走了' : p.st === 'dead' ? '死了' : p.st === 'left' ? '離開了' : p.st === 'taken' ? '被縣衙帶走了' : p.loc === 'hall' ? '在大堂' : `在${S.locs[p.loc] || '房裡'}`; const o = { in: 0, locked: 1, expelled: 2, taken: 2, dead: 2, left: 2 };
-    return X.panel(`<h2>住客簿</h2><p class="lb">樓裡連你 ${here(G).length + 1} 人。你記下的疑點都在這裡。${G.cnt ? `<br>${S.dates[G.cnt.d]}${G.cnt.h ? '午飯' : '早飯'}，灶房剩了${S.bowls.num[Math.min(G.cnt.k, 10)]}碗沒人動過的飯。` : ''}${(G.clues || []).slice(-4).map(c => `<br>${S.dates[c.d]}，${c.t}。`).join('')}</p>${quest.html()}<div class="res">${l.sort((a, b) => o[a.st] - o[b.st] || b.notes.length - a.notes.length).map(p => `<div class="${p.notes.length ? 'x' : 'k'}"><b>${esc(nm(p))}</b><span>${hearts(p.aff)}</span><em style="color:var(--dim)">${at(p)}</em>${p.notes.map(t => `<p>${esc(t).replace(/\n/g, '<br>')}</p>`).join('')}</div>`).join('')}</div><div class="row"><button data-x>闔上</button></div>`, 'wide');
+    return X.panel(`<h2>住客簿</h2><p class="lb">樓裡連你 ${here(G).length + 1} 人。你記下的疑點都在這裡。${G.cnt ? `<br>${S.dates[G.cnt.d]}${G.cnt.h ? '午飯' : '早飯'}，灶房剩了${G.cnt.t || S.bowls.num[Math.min(G.cnt.k, 10)]}碗沒人動過的飯。` : ''}${(G.clues || []).slice(-4).map(c => `<br>${S.dates[c.d]}，${c.t}。`).join('')}</p>${quest.html()}<div class="res">${l.sort((a, b) => o[a.st] - o[b.st] || b.notes.length - a.notes.length).map(p => `<div class="${p.notes.length ? 'x' : 'k'}"><b>${esc(nm(p))}</b><span>${hearts(p.aff)}</span><em style="color:var(--dim)">${at(p)}</em>${p.notes.map(t => `<p>${esc(t).replace(/\n/g, '<br>')}</p>`).join('')}</div>`).join('')}</div><div class="row"><button data-x>闔上</button></div>`, 'wide');
   }
   async function finish() { live = false; busy = true; X.hideDialog(); const c = ['qin', 'yagu', 'afu'].find(id => G.ppl[id]?.st === 'in') || 'self'; await say('', S.dusk[c], true); for (const t of quest.after()) await say('', t, true); X.hideDialog(); $('b-dusk').hidden = true; await X.fade(1, .9); trip++; on = false; busy = false; wipe(); st.hall.setDay(0); cv.style.cursor = ''; tags(); if (st.hall.wet) st.hall.wet.visible = true; const e = end; end = null; e?.(); }
   $('b-dusk').onclick = async () => { if (!live || busy) return; if (night) return night.leave(); live = false; keys.clear(); if (await ask1('', G.ap ? `今天還剩 ${G.ap} 次行動。要提早入夜嗎？` : '要入夜了嗎？', [{ t: '入夜', c: 'yes', v: 1 }, { t: '再待一會兒', e: 1, v: 0 }])) return finish(); X.hideDialog(); live = true; };
@@ -315,7 +317,7 @@ export function makeDay(X) {
     engine, quest,
     prepare, book, go, spots, openDoor, eaves, inRoom, get ear() { return door1; }, get place() { return pl?.id; }, get on() { return on; }, get live() { return live; }, get npcs() { return npcs || []; }, F, talk, approach, get scene() { return scene; }, finish: () => finish(),
     // 開始新的一天（畫面已經全黑）；入夜時回傳
-    async run(g) { G = g; X.hold(3); await loading; pl = place('hall'); npcs = pl.npcs; await stage('hall'); st.hall.dim = 1; st.hall.setDay(1); home(); on = true; snap(); hud(); $('hud').classList.add('on'); SFX.setAmbience('indoor'); SFX.setUnease(Math.min(1, fakesIn(G).length / (here(G).length + 1) * 2)); await X.fade(0, 1); if (fakesIn(G).length * 2 >= here(G).length) { await say('', S.warnQuiet, true); X.hideDialog(); } if (G.day === 1) { moved = 0; $('hint').classList.add('on'); } X.hold(1.5); live = true; return new Promise(r => end = r); },
-    stop() { if (night) night.abort(); trip++; on = live = busy = false; end = null; wipe(); keys.clear(); st.hall.setDay(0); places.hall?.stools.forEach(s => s.visible = true); $('b-dusk').hidden = true; $('hint').classList.remove('on'); tags(); }
+    async run(g) { G = g; X.hold(3); await loading; pl = place('hall'); npcs = pl.npcs; await stage('hall'); st.hall.dim = 1; st.hall.setDay(1); home(); on = true; snap(); hud(); $('hud').classList.add('on'); SFX.setAmbience('indoor'); SFX.setUnease(Math.min(1, fakesIn(G).length / (here(G).length + 1) * 2)); await X.fade(0, 1); if (fakesIn(G).length * 2 >= here(G).length) { await say('', S.warnQuiet, true); X.hideDialog(); } moved = 0; tip('walk'); X.hold(1.5); live = true; return new Promise(r => end = r); },
+    stop() { if (night) night.abort(); trip++; on = live = busy = false; end = null; wipe(); keys.clear(); st.hall.setDay(0); places.hall?.stools.forEach(s => s.visible = true); $('b-dusk').hidden = true; tags(); }
   };
 }
