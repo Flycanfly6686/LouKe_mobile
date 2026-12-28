@@ -19,7 +19,9 @@ const C = .2;
 export class Nav {
   constructor({ solid, bound, stations, y = 0, name }) {
     Object.assign(this, { solid, bound, stations, y, name }); this.NX = Math.ceil((bound[1] - bound[0]) / C); this.NZ = Math.ceil((bound[3] - bound[2]) / C); const { NX, NZ } = this; this.free = new Uint8Array(NX * NZ);
-    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const p = this.push({ x: this.X(i), z: this.Z(j) }, .24); this.free[j * NX + i] = Math.hypot(p.x - this.X(i), p.z - this.Z(j)) < 1e-3 ? 1 : 0; }
+    // 逐個障礙物把靠太近的格子塗掉（比每格檢查全部障礙物快得多）
+    const r = .24, F = this.free, I = x => Math.floor((x - bound[0]) / C - .5), J = z => Math.floor((z - bound[2]) / C - .5); for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const x = this.X(i), z = this.Z(j); F[j * NX + i] = x >= bound[0] + r && x <= bound[1] - r && z >= bound[2] + r && z <= bound[3] - r ? 1 : 0; }
+    for (const s of solid) { const circ = s[0] === 'c', c = circ ? 0 : Math.cos(s[5]), n = circ ? 0 : Math.sin(s[5]), ex = circ ? s[3] + r : Math.abs(c) * s[3] + Math.abs(n) * s[4] + r, ez = circ ? s[3] + r : Math.abs(n) * s[3] + Math.abs(c) * s[4] + r; for (let j = Math.max(0, J(s[2] - ez)); j <= Math.min(NZ - 1, J(s[2] + ez) + 1); j++) for (let i = Math.max(0, I(s[1] - ex)); i <= Math.min(NX - 1, I(s[1] + ex) + 1); i++) { if (!F[j * NX + i]) continue; const dx = this.X(i) - s[1], dz = this.Z(j) - s[2]; let d; if (circ) d = Math.hypot(dx, dz) - s[3]; else { const lx = dx * c - dz * n, lz = dx * n + dz * c; d = Math.hypot(Math.max(0, Math.abs(lx) - s[3]), Math.max(0, Math.abs(lz) - s[4])); } if (d < r - 1e-3) F[j * NX + i] = 0; } }
   }
   X(i) { return this.bound[0] + (i + .5) * C; } Z(j) { return this.bound[2] + (j + .5) * C; }
   push(p, r, extra = []) { // 把點推出障礙物

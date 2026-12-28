@@ -10,6 +10,8 @@ import { DIFF, rule, NIGHTS, NUM } from './rules.js';
 import { makeStory } from './chapter.js';
 import { makeTruth } from './truth.js';
 import { makeErrand, FOLK } from './errand.js';
+import { makeCivic } from './shrine.js';
+import { makeDog } from './dog.js';
 import SND from './sound.js';
 import { tip, closeTip, clearTips, tipsOn, setTips, HELP } from './tips.js';
 import { Post } from './post.js';
@@ -153,7 +155,7 @@ async function knock(p, i) {
 }
 function door(p) {
   const n = P[p.id].name; acts([{ t: '查看路引', f: async () => { await panel(docHtml(p), 'paper'); } }, { t: '查看雙手', f: () => hands(p) }, { t: '問話', f: () => ask(p) },
-  p.lampUp ? { t: '放下燈', f: () => { p.lampUp = false; lampOn = 0; p.f.eyes(0); V.guest(p); door(p); } } : { t: p.lamp ? '再舉燈照臉' : `舉燈照臉（燈油 ${G.oil}）`, off: !p.lamp && !G.oil, f: () => lamp(p) }, { t: `奉鹽茶（鹽 ${G.salt}）`, off: p.salted || !G.salt, f: () => salt(p) }, ...(G.mirror || p.mir ? [{ t: p.mir ? '照銅鏡（照過了）' : '照銅鏡', off: p.mir || !G.mirror, f: async () => { acts([]); await errand.mirror(p); door(p); } }] : []),
+  p.lampUp ? { t: '放下燈', f: () => { p.lampUp = false; lampOn = 0; p.f.eyes(0); V.guest(p); door(p); } } : { t: p.lamp ? '再舉燈照臉' : `舉燈照臉（燈油 ${G.oil}）`, off: !p.lamp && !G.oil, f: () => lamp(p) }, { t: `奉鹽茶（鹽 ${G.salt}）`, off: p.salted || !G.salt, f: () => salt(p) }, ...(G.mirror || p.mir ? [{ t: p.mir ? '照銅鏡（照過了）' : '照銅鏡', off: p.mir || !G.mirror, f: async () => { acts([]); await errand.mirror(p); door(p); } }] : []), ...(dog.label() ? [{ ...dog.label(), f: async () => { await dog.sniff(p); V.guest(p); door(p); } }] : []),
   { t: '開門放行', c: 'yes', e: 1, f: () => sure(p, true) }, { t: '拒之門外', c: 'no', e: 1, f: () => sure(p, false) }]);
 }
 function sure(p, o) { acts([{ t: o ? `讓${P[p.id].name}進門` : `把${P[p.id].name}擋在門外`, c: o ? 'yes' : 'no', f: () => { p.in = o; p.st = o ? 'in' : 'refused'; p.lampUp = false; acts([]); p.done(o); } }, { t: '再想想', f: () => door(p) }]); say('', o ? '開了門，就不能反悔了。' : '雨很大。'); }
@@ -179,7 +181,7 @@ async function deep() {
   acts([{ t: '提燈出去巡樓', c: 'yes', f: () => go1(1) }, { t: '關好房門，睡覺', f: () => go1(0) }]); let go1; const pick1 = new Promise(r => go1 = v => { acts([]); r(v); }); say('', '樓裡好像有動靜。\n要提著燈，出去看看嗎？'); const out = guest.length ? await pick1 : 0; hideDialog();
   let took = null, dead = null; if (out) { const r = await patrol.run(G); SFX.setAmbience('quiet'); if (r.lost) { took = r.lost; makeFake(took); took.swap = G.day + 1; } if (!took) { await narrate([r.saved ? `你回房躺下。\n今晚，有個人因為你還活著。` : '你回房躺下，把門閂推到底。\n雨下了一整夜。']); return r; } } else { const t = story.settle(G); if (t?.took) { took = t.took; makeFake(took); took.swap = G.day + 1; } else if (t?.dead) { dead = t.dead; SFX.sting(); await narrate([(G.plot.found ? story.T.plot.murder : story.T.plot.murder.replace('{r}', '樓上的哪間房')).replace('{r}', day.engine.PN[G.plot.room])]); } else for (const f of F) if (Math.random() < story.take(G) * .85 && !took) { const v = guest.filter(p => !p.fake); if (v.length) { took = rnd(v); makeFake(took); took.swap = G.day + 1; } } }
   if (dead) return { dead }; if (took) { SFX.sting(); await narrate(['三更時分，走廊上傳來拖行的聲音。\n有扇門開了，又關上。', '之後，什麼聲音也沒有了。']); } else if (guest.length) { const w = rnd(guest); await narrate([rnd(w.id === 'yagu' ? S.mute.nightQuiet : S.nightEvents).replace(/\{n\}/g, P[w.id].name)]); } else await narrate(['這一夜，歸雁樓很安靜。\n只有雨聲。']);
-  G.dreamt ||= []; const pool = guest.filter(p => !G.dreamt.includes(p.id)).flatMap(p => p.fake ? [p, p, p] : [p]); if (pool.length && Math.random() < (F.length ? .8 : .4)) { const p = rnd(pool); G.dreamt.push(p.id); await narrate(['你睡著了。\n你做了一個夢。']); await scare(p); await narrate(['你猛地驚醒，渾身是汗。\n窗外只有雨聲。……只是夢吧？']); }
+  G.dreamt ||= []; const pool = guest.filter(p => !G.dreamt.includes(p.id)).flatMap(p => p.fake ? [p, p, p] : [p]); if (pool.length && G.calm !== G.day && (G.uneasy === G.day || Math.random() < (F.length ? .8 : .4))) { const p = rnd(pool); G.dreamt.push(p.id); await narrate(['你睡著了。\n你做了一個夢。']); await scare(p); await narrate(['你猛地驚醒，渾身是汗。\n窗外只有雨聲。……只是夢吧？']); }
   return { took };
 }
 async function scare(p) {
@@ -189,7 +191,7 @@ async function scare(p) {
 }
 // 清晨：柴房、門外的人、房錢
 function dawn(pre = []) {
-  const pg = ['雞鳴。\n灶房的火生起來了，天亮了。', ...pre, ...errand.dawn(G), ...story.dawn(G), ...truth.dawn(G)], n = p => P[p.id].name; for (const p of Object.values(G.ppl)) if (p.st === 'locked' && p.known) { p.st = 'taken'; G.coins += 150; G.lock++; pg.push(`縣衙一早來了人，把柴房裡的那張皮領走了。\n捕快留下賞銀 150 文，把銅鎖還給了你。`); }
+  const pg = ['雞鳴。\n灶房的火生起來了，天亮了。', ...pre, ...errand.dawn(G), ...dog.dawn(G), ...story.dawn(G), ...truth.dawn(G)], n = p => P[p.id].name; for (const p of Object.values(G.ppl)) if (p.st === 'locked' && p.known) { p.st = 'taken'; G.coins += 150; G.lock++; pg.push(`縣衙一早來了人，把柴房裡的那張皮領走了。\n捕快留下賞銀 150 文，把銅鎖還給了你。`); }
   pg.push(...day.quest.lost(G)); const out = G.g.filter(p => p.st === 'refused'); for (let i = 0; i < out.length; i += 2) pg.push(out.slice(i, i + 2).map(p => `昨夜被你擋在門外的${n(p)}——\n${story.outside(p) || (p.fake ? P[p.id].refusedFake : P[p.id].refusedReal)}`).join('\n\n'));
   let cash = 0, paper = 0, k = 0; const say = [], lab = []; G.paid ||= {}; for (const p of here(G)) { if (P[p.id].kind !== 'guest') continue; const w = S.pay[p.id]; if (!w) { k++; p.fake ? paper += 80 : cash += 80; } else if (p.fake && w.fakeText) { say.push(w.fakeText.replace(/\{n\}/g, n(p))); note(p, w.fakeText.replace(/\{n\}/g, n(p))); } else if (!G.paid[p.id]) { G.paid[p.id] = 1; say.push(w.text.replace(/\{n\}/g, n(p)).replace(/（糧食 \+\d）/, '')); } else lab.push(n(p)); }
   if (lab.length) say.push(S.payRepeat.labor.replace('{l}', lab.join('、'))); for (let i = 0; i < say.length; i += 3) pg.push(say.slice(i, i + 3).join('\n')); G.coins += cash; G.paper = (G.paper || 0) + paper;
@@ -208,7 +210,7 @@ let blaze = null, peekC; async function loadHall(l, dark, fire) { // fire：焚�
   if (blaze) { tw.delete(blaze); blaze = null; H.peek.intensity = 0; H.peek.distance = 2.6; H.peek.color.setHex(peekC); } if (fire) { const K = H.peek; peekC ??= K.color.getHex(); K.color.setHex(0xff7a2a); K.distance = 16; let t = 0; blaze = dt => { if (cur !== H || day.on) { tw.delete(blaze); blaze = null; K.intensity = 0; K.distance = 2.6; K.color.setHex(peekC); return; } t += dt; K.position.set(-1.2 + Math.sin(t * 1.7) * .3, 1.1 + Math.sin(t * 3.1) * .2, -3.6); K.intensity = 62 * (1 + Math.sin(t * 9) * .12 + Math.sin(t * 23) * .1 + Math.sin(t * 4.1) * .1); }; tw.add(blaze); SND.one('fire'); }
   H.dim = dark ? .5 : 1; cur = H; view([.6, 1.8, 3.5], [-.2, 1.05, -5], 46, { cut: 1, par: 1.6 }); SND.place('hall'); SND.tune(`town:${dark ? 'endTragic' : 'endSafe'}:day`); auto.hold(2); await fade(0, 1.2); view([.25, 1.7, 2.7], [-.1, .95, -5], 46, { k: .35, par: 1.6 });
 }
-const day = makeDay({ click, P, $, st, view, C, cp, cl, cam, tw, say, acts, sleep, SFX, toast, post, esc, narrate, panel, hideDialog, fade, tween, put, clearFigs, mats: () => M, quality: () => Q[qk], store, keep: f => figs.push(f), roomCap: () => qk === 'low' ? 2 : 3, setCur: s => cur = s, hold: s => auto.hold(s), drop: f => { figs = figs.filter(x => x !== f); }, jolt(v = 1) { post.U.glitch.value = v; shake = .05 * v; tween(1, k => post.U.glitch.value = v * (1 - k)); if (v < 1) return; post.U.red.value = .8; tween(1.4, k => post.U.red.value = .8 * (1 - k)); }, crowd: () => ({ low: 5, mid: 6, high: 7, ultra: 8 })[qk], texCap }); day.texCap = texCap; const patrol = makeNight(day.engine), story = day.engine.story = makeStory(day.engine, day.quest), truth = day.engine.truth = makeTruth(day.engine, day.quest), errand = day.engine.errand = makeErrand(day.engine, day.quest);
+const day = makeDay({ click, P, $, st, view, C, cp, cl, cam, tw, say, acts, sleep, SFX, toast, post, esc, narrate, panel, hideDialog, fade, tween, put, clearFigs, mats: () => M, quality: () => Q[qk], store, keep: f => figs.push(f), roomCap: () => qk === 'low' ? 2 : 3, setCur: s => cur = s, hold: s => auto.hold(s), drop: f => { figs = figs.filter(x => x !== f); }, jolt(v = 1) { post.U.glitch.value = v; shake = .05 * v; tween(1, k => post.U.glitch.value = v * (1 - k)); if (v < 1) return; post.U.red.value = .8; tween(1.4, k => post.U.red.value = .8 * (1 - k)); }, crowd: () => ({ low: 5, mid: 6, high: 7, ultra: 8 })[qk], texCap }); day.texCap = texCap; const patrol = makeNight(day.engine), story = day.engine.story = makeStory(day.engine, day.quest), truth = day.engine.truth = makeTruth(day.engine, day.quest), errand = day.engine.errand = makeErrand(day.engine, day.quest), civic = day.engine.civic = makeCivic(day.engine), dog = day.engine.dog = makeDog(day.engine);
 
 // ---------- 角色模型 ----------
 let gal = null; const GP = { ...P, ...FOLK }, ids = Object.keys(GP), anyFig = id => loadActor(id);
@@ -237,5 +239,5 @@ let strollOn = 0; async function stroll() {
 $('g-hall').onclick = stroll;
 $('g-back').onclick = () => cut(() => { gal.f?.reset(); gal = null; $('gal').classList.remove('on'); return title(); });
 
-window.__lk = { patrol, story, truth, errand, get M() { return M; }, stroll, get gal() { return gal; }, st, view, V, post, setQ, title, night, play, newGame, ending, day, auto, scare, get cam() { return cam; }, get figs() { return figs; }, gallery, showFig, put, clearFigs, P, lamp, get G() { return G; }, get cur() { return cur; }, set cur(v) { cur = v; }, C, rend, loadHall, deep, get q() { return [qm, qk, scale]; }, setG(g) { G = window.__G = g; } };
+window.__lk = { patrol, story, truth, errand, civic, dog, get M() { return M; }, stroll, get gal() { return gal; }, st, view, V, post, setQ, title, night, play, newGame, ending, day, auto, scare, get cam() { return cam; }, get figs() { return figs; }, gallery, showFig, put, clearFigs, P, lamp, get G() { return G; }, get cur() { return cur; }, set cur(v) { cur = v; }, C, rend, loadHall, deep, get q() { return [qm, qk, scale]; }, setG(g) { G = window.__G = g; } };
 boot().catch(e => { console.error(e); $('load-t').textContent = '載入失敗：' + e.message + '。請重新整理再試一次。'; });

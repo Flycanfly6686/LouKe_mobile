@@ -2,12 +2,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { Kit, R, pick, setSeed, glow, sign, cloth, ground, wet, makeRain, waveCloth } from './world.js';
+import { templeGate, yamenGate } from './civic.js';
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z), HP = Math.PI / 2;
 export const QUAY = 21.5, WATER = -.62, PIER = { x: 1.55, z1: 31.2, head: 4.1, z0: 28.4 };   // 岸邊、水面、棧橋（寬、末端、橋頭平台）
 // 攤子、賭桌、棧橋盡頭這些要互動的位置（街道自己的座標）
 export const AT = { xiaoqi: [-2.15, 9.6, HP * .92], yu: [-2.55, 30.35, -.32], cups: [3.05, 15.7], wonton: [3.35, 6.1], fish: [1.55, 30.1] };
 
-export const POST = [3.55, 2.35];   // 街口的路牌
+export const POST = [3.55, 2.35], SIDE = { temple: 7.1, yamen: 3.1 };   // 街口的路牌；城隍廟（左邊）和縣衙（右邊）的門在街上的位置
 
 // ---------- 河水：便宜的波光，不做真的倒影 ----------
 const LN = 7, riverMat = () => new THREE.ShaderMaterial({ uniforms: { t: { value: 0 }, k: { value: 1 }, sky: { value: new THREE.Color(0x2c7a70) }, deep: { value: new THREE.Color(0x021a19) }, fogC: { value: new THREE.Color(0x0f3a37) }, fogD: { value: .026 }, L: { value: Array.from({ length: LN }, () => new THREE.Vector4(0, 0, 0, 0)) } },
@@ -54,7 +55,8 @@ export function makeTown(M, q) {
   const shop = (side, z, w, i) => { const h1 = R(2.7, 3.0), h2 = R(2.1, 2.5), lit = i % 2 === 0; K.push(side * W, 0, z, -side * HP); const nb = Math.max(2, Math.round(w / 1.6)); K.box('plaster', w, h1, .2, 0, h1 / 2, -.12).box('stone', w, .24, .4, 0, .12, 0); for (let k = 0; k <= nb; k++) K.box('beam', .17, h1, .2, -w / 2 + w * k / nb, h1 / 2, 0); K.box('beam', w + .1, .2, .24, 0, h1 - .1, 0);
     for (let k = 0; k < nb; k++) { const cx = -w / 2 + w * (k + .5) / nb, bw = w / nb - .25; K.push(cx, 0, .06); if (k === i % nb) { for (const s of [-1, 1]) K.push(s * bw / 4, .1, 0).door(bw / 2 - .02, 2.1).pop(); } else { K.box('plank', bw, .8, .05, 0, .58, 0); K.push(0, 1.7, 0).lattice(bw - .1, 1.15, lit, 5, 6).pop(); } K.pop(); }
     K.push(0, h1, .45).box('plank', w, .12, 1.1, 0, .06, -.4).box('plaster', w, h2, .14, 0, h2 / 2, -.35); for (let k = 0; k <= nb; k++) K.box('beam', .13, h2, .15, -w / 2 + w * k / nb, h2 / 2, -.27); for (let k = 0; k < nb; k++) K.push(-w / 2 + w * (k + .5) / nb, h2 * .55, -.24).lattice(w / nb - .4, h2 * .55, (i + k) % 3 === 0, 4, 5).pop(); K.push(0, .1, .06).railing(w, .72).pop().push(0, h2, -.8).roof(w + .5, 1.8, .95, false).pop().pop(); K.pop(); const wd = words[i % words.length]; sign(sc, wd, .42, 1.2, [side * (W - .85), h1 + .15, z + w * .36], side * .08, true, .25); };
-  [[4.0, 5.4], [9.6, 5.2], [15.0, 5.0]].forEach(([z, w], i) => { shop(-1, z, w, i * 2); shop(1, z + .3, w, i * 2 + 1); }); flat(-W - .1, 9, .55, 10); flat(W + .1, 9, .55, 10);
+  [[3.3, 3.9], [10.55, 3.3], [15.0, 5.0]].forEach(([z, w], i) => shop(-1, z, w, i * 2)); [[6.35, 2.7], [10.2, 4.7], [15.3, 5.0]].forEach(([z, w], i) => shop(1, z, w, i * 2 + 1));
+  for (const [s, z, f, n] of [[-1, SIDE.temple, templeGate, '城隍廟'], [1, SIDE.yamen, yamenGate, '縣衙']]) { const c = Math.cos(-s * HP), n1 = Math.sin(-s * HP), at = (x, z1) => [s * W + x * c + z1 * n1, z - x * n1 + z1 * c]; K.push(s * W, 0, z, -s * HP); f(K, sc, { dot: (x, z1, r) => dot(...at(x, z1), r), lamp(x, y, z1, i, sz, rp) { const [a, b] = at(x, z1); K.st.push(new THREE.Matrix4()); if (i) lamp(a, y, b, i, sz, rp); else { K.lantern(a, y, b, sz, rp); glow(sc, a, y, b, 2.3, 0xffb060, .42); } K.st.pop(); } }); K.pop(); const [a, b] = at(0, .16); sign(sc, n, 1.75, .56, [a, 3.34, b], -s * HP, false, .32); const g = 1.12, q = [[z - g + 1, z - g], [z + g, 19]]; flat(s * (W + .1), (z - g - 1) / 2, .55, (z - g + 1) / 2); flat(s * (W + .1), (z + g + 19) / 2, .55, (19 - z - g) / 2); void q; }
   // ---- 攤子：架子、棚布、貨 ----
   const goods = { veg(K) { for (let i = 0; i < 6; i++) { const x = -.75 + (i % 3) * .72, z = i < 3 ? -.16 : .2; K.push(x, .80, z, 0, .16); for (let j = 0; j < 4; j++) K.add('straw', new THREE.TorusGeometry(.20 + j * .012, .016, 5, 14), 0, j * .025, 0, HP); for (let j = 0; j < 14; j++) { const a = j * 2.4, r = .046 * Math.sqrt(j); K.add(['madder', 'leek', 'garlic', 'ochre', 'leek', 'madder'][i], new THREE.SphereGeometry(R(.040, .056), 8, 7), Math.sin(a) * r, .085 + R(0, .02), Math.cos(a) * r); } K.pop(); } },
     pots(K) { for (let i = 0; i < 9; i++) K.jar(-.82 + (i % 5) * .41, .79, i < 5 ? -.18 : .16, R(.42, .66), pick(['clay', 'glaze', 'glaze', 'dark']), i % 4 === 0); for (let i = 0; i < 5; i++) K.lathe('glaze', [[0, 0], [.04, 0], [.10, .07], [.092, .07], [.03, .012]], .30 + (i % 2) * .22, .79 + (i >> 1) * .05, .24, 14); },

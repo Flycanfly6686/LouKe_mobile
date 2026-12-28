@@ -15,6 +15,9 @@ Q=float(os.environ.get('DRAFT',1)); FQ=lambda f,a,b,r,n:(f,a,b,r*Q,int(n/Q**2)) 
 def build():
     R=dict(C.PARTS,arm=(forearm,(getattr(C,'ARM0',-.03),-.05,-.05),(.33,.06,.045),.0013,14000))
     with ThreadPoolExecutor(4) as ex: M=dict(zip(R,ex.map(lambda k:mesh(*FQ(*R[k])),R)))
+    for k in R:   # 多工偶爾會算壞：超出範圍的零件單獨重算
+        ok=lambda m:(m[0]>=np.float32(R[k][1])-.02).all() and (m[0]<=np.float32(R[k][2])+.02).all()
+        if not ok(M[k]): print('重算',k); M[k]=mesh(*FQ(*R[k])); assert ok(M[k]),k
     P,F,N=M.pop('arm'); k=P[:,0]>.03; N2=N[:,:1]*AD+N[:,1:2]*np.float32([0,0,1])+N[:,2:]*HN; W=from_arm(P,EL)
     for s,nm in((1,'armL'),(-1,'armR')): M[nm]=((W*np.float32([s,1,1])).astype(np.float32),F if s<0 else F[:,::-1].copy(),(N2*np.float32([s,1,1])).astype(np.float32))
     for nm,*m in lids(): M[nm]=tuple(m)
