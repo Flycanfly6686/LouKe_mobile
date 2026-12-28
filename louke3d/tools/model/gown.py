@@ -14,14 +14,17 @@ DEF=dict(ex=.0345,wx=1.,hw=((.70,1.2),(.735,1.15),(.7505,1.1),(.79,1.06),(.865,1
  ytop=.365,hem=-.588,rag=.02,pleat=1.,npl=19,over=None,fs=2.3,jhem=None,jrag=.01,
  rs=(.012,.034,.0445,.046,.0455,.045),ds=(0,.0,.018,.044,.075),le=.74,cuff=(.022,.0042),
  XR=[(.675,.044),(.655,.042),(.59,-.012),(.36,-.105)],XL=[(.675,.044),(.655,.042),(.59,.012)],lw=.034,iw=0.,yv=.55,
- bands=(),tails=(),knot=None,boot=None,FW=[(.70,.0600),(.76,.0615),(.81,.0610),(.85,.0510),(.868,.036),(.882,.012),(.892,-.02)],capvol=.0145,capside=1.,part=True,caplo=.728,male=0.,lm=None,ft=1.,trs=None)
+ bust=None,bands=(),tails=(),knot=None,boot=None,FW=[(.70,.0600),(.76,.0615),(.81,.0610),(.85,.0510),(.868,.036),(.882,.012),(.892,-.02)],capvol=.0145,capside=1.,part=True,caplo=.728,male=0.,lm=None,ft=1.,trs=None)
 HJ,KJ,AJ=np.float32([.054,.15,-.006]),np.float32([.058,-.20,.004]),np.float32([.058,-.535,-.014])
 def lm_fy(m):   # 由原畫五官位置推出臉上各高度；m：眼、鼻尖、鼻底、嘴、下巴的 px
     e=np.mean(np.float32(m['eyes']),0); c=np.float32(m['chin']); L=np.linalg.norm(c-e); a=(c-e)/L; h=lambda k:float(.8137-.1082*((np.float32(m[k])-e)@a)/L); return ([.60,.7055,h('mouth'),h('base'),h('tip'),.8137,1.],[.60,.7055,.7446,.7600,.7690,.8137,1.])
 def setup(**k):
     global S,HEAD,BODY,SK_,LE,SHX; S=SimpleNamespace(**{**DEF,**k}); S.fy=lm_fy(S.lm) if S.lm else None; body.set_arm(S.sh,S.ua,S.fa,S.slim); H0=head_loft(S.hw); HEAD=lambda p,off=0:mix(H0(p,off),ell(p,(0,.85,-.0155),(.0745*float(np.interp(.89,*zip(*S.hw))),.0965,.0915)),sm(.872,.897,p[...,1])); body.set_head(HEAD,(0,.82,-.015)); globals().update({a:b for a,b in vars(body).items() if a[:2]!='__'})
     S.body=[(y,w,a+.011*float(sm(.62,.665,y)),b+.011*float(sm(.62,.665,y))) for y,w,a,b in S.body]
-    BODY=Loft(S.body,n=2.3,zc=-.008); SK_=Loft(S.skirt,n=2.15,zc=-.002); LE=UA+FA*S.le; return S
+    BODY=with_bust(Loft(S.body,n=2.3,zc=-.008),S.bust); SK_=Loft(S.skirt,n=2.15,zc=-.002); LE=UA+FA*S.le; return S
+def with_bust(L,b):   # 胸部的起伏：b＝(左右間距, 高度, 最前緣 z, 半徑)；衣料在兩側之間順過去，往下收回腰間
+    if b is None: return L
+    dx,y0,zf,r=b; c=zf-r*1.15; return lambda p:smin(L(p),smin(ell(p,(dx,y0,c),(r,r*1.06,r*1.15)),ell(p,(-dx,y0,c),(r,r*1.06,r*1.15)),.040),.034)
 tab=lambda T,y:np.interp(y,*map(list,zip(*sorted(T)))).astype(np.float32)
 # ---- 頭與頸 ----
 def EAR(p):

@@ -2,6 +2,7 @@
 from body import *
 from posekit import *
 from scipy.spatial.transform import Rotation
+FL=(.17,.26,.36)   # 坐低時裙襬往外攤的上限（上節、下節，弧度），其餘往上堆；第三個是堆在上節的比例
 NC=10; HI=1.46; YA,YB,YC=.24,-.16,-.585; TH_=np.arange(NC)*2*np.pi/NC; DIR=np.stack([np.sin(TH_),0*TH_,np.cos(TH_)],1)
 def setup(SK,wear,yc=-.585,sleeves=True,hair=(),worn=()):
     global YB,SHORT; SHORT=yc>-.30; YB=(YA+yc)/2 if SHORT else -.16
@@ -48,9 +49,9 @@ def simulate(fs,dt,BI,PAR,BP):
             an=np.maximum(an,((To-P[h])*D).sum(1)+.055)
         lo1[i]=np.clip(need,0,HI); ank[i]=an
         tilt=np.arcsin(np.clip((R[h]@np.array([0,1.,0]))@D.T,-1,1)); fl=.030*np.minimum(np.abs(om[i]),7)**1.25; t1[i]=r1-.0*tilt+fl-.10*(hv[i]*D).sum(1)
-    ank=ank*0-9 if SHORT else ank; H=A0[:,:,1]+.594; short=np.maximum(0,np.cos(r1)*L1+np.cos(r2)*L2-H); lo1=np.maximum(lo1,np.where(short>0,np.minimum(.42*sm(0,.24,short),np.arccos(np.clip(np.cos(r1)-.35*short/L1,0,1))),0))   # 坐下、蹲低時裙襬會碰地：先往外攤，剩下的往上收
+    ank=ank*0-9 if SHORT else ank; H=A0[:,:,1]+.594-(0 if SHORT else .62*max(0,YC+.56)); short=np.maximum(0,np.cos(r1)*L1+np.cos(r2)*L2-H); lo1=np.maximum(lo1,np.where(short>0,np.minimum(FL[0]*sm(0,.24,short),np.arccos(np.clip(np.cos(r1)-.35*short/L1,0,1))),0))   # 坐下、蹲低時裙襬會碰地：先往外攤，剩下的往上收
     s=lambda a:a*.5+.25*(np.roll(a,1,1)+np.roll(a,-1,1)); lo1=np.maximum(lo1,s(lo1)*.92); t1=np.maximum(t1,s(np.maximum(t1,lo1))*.97); a1=spring(t1,lo1,dt,11.,.55,HI+.04)
-    hx=np.array([[((A0[i,c]-fs[i][4][BI['hips']])@DD[i,c]) for c in range(NC)] for i in range(N)])+np.sin(a1)*L1; lo2=np.arcsin(np.clip((ank-hx)/L2,-.35,.98)); fold=sm(.45,1.1,a1); t2=(r2+(a1-r1)*.55)*(1-fold)+.03*fold; lo2=np.maximum(lo2,np.clip(lo1-.12,0,None) if SHORT else -.35); fold=fold*(not SHORT); t2=np.where(SHORT,np.maximum(r2,lo1),t2); lo2=np.maximum(lo2,np.minimum(.58*sm(0,.24,short),np.where(short>0,np.arccos(np.clip((H-np.cos(a1)*L1)/L2,0,1)),-.35))); a2=spring(np.maximum(t2,lo2),lo2,dt,8.,.42); up=np.maximum(0,np.cos(a1)*L1+np.cos(a2)*L2-H)
+    hx=np.array([[((A0[i,c]-fs[i][4][BI['hips']])@DD[i,c]) for c in range(NC)] for i in range(N)])+np.sin(a1)*L1; lo2=np.arcsin(np.clip((ank-hx)/L2,-.35,.98)); fold=sm(.45,1.1,a1); t2=(r2+(a1-r1)*.55)*(1-fold)+.03*fold; lo2=np.maximum(lo2,np.clip(lo1-.12,0,None) if SHORT else -.35); fold=fold*(not SHORT); t2=np.where(SHORT,np.maximum(r2,lo1),t2); lo2=np.maximum(lo2,np.minimum(FL[1]*sm(0,.24,short),np.where(short>0,np.arccos(np.clip((H-np.cos(a1)*L1)/L2,0,1)),-.35))); a2=spring(np.maximum(t2,lo2),lo2,dt,8.,.42); up=np.maximum(0,np.cos(a1)*L1+np.cos(a2)*L2-H)
     # 頭髮：後髮兩節、前側左右各一節，朝重力方向擺，但不穿進背與胸
     nh=len(HAIRB); hp=np.zeros((N,nh,2)); hi_=np.array([dict(back=.05,back2=.05,tail=.25).get(m,9.) for *_,m in HAIRB]); lw_=np.array([-.05 if m=='front' else -9. for *_,m in HAIRB]); av=np.gradient(np.gradient(np.stack([f[4][BI['head']] for f in fs]),dt,axis=0),dt,axis=0)
     for i,f in enumerate(fs):
@@ -62,7 +63,7 @@ def simulate(fs,dt,BI,PAR,BP):
         def setw(b,Rw): j=BI[b]; pj=PAR[j]; loc[j]=R[pj].T@Rw; R[j]=Rw; P[j]=P[pj]+R[pj]@T[j]
         W=ry(Y[i])
         def lift(b,h): j=BI[b]; pj=PAR[j]; T[j]=BP[j]-BP[pj]+R[pj].T@np.array([0,h,0])
-        for k in range(NC): ax_=np.cross([0,-1.,0],DD[i,k]); lift(f'sk{k}a',.42*up[i,k]); setw(f'sk{k}a',axis_rot(ax_,a1[i,k]-r1[k])@W); lift(f'sk{k}b',.58*up[i,k]); setw(f'sk{k}b',axis_rot(ax_,a2[i,k]-r2[k])@W)
+        for k in range(NC): ax_=np.cross([0,-1.,0],DD[i,k]); lift(f'sk{k}a',FL[2]*up[i,k]); setw(f'sk{k}a',axis_rot(ax_,a1[i,k]-r1[k])@W); lift(f'sk{k}b',(1-FL[2])*up[i,k]); setw(f'sk{k}b',axis_rot(ax_,a2[i,k]-r2[k])@W)
         Rc=R[BI['chest']]; Rh=R[BI['head']]; half=Rc@axis_rot(*(lambda v:(v/max(np.linalg.norm(v),1e-9),np.linalg.norm(v)*.45))(Rotation.from_matrix(Rc.T@Rh).as_rotvec()))
         hg=lambda th,tz:rx(-th)@rz(tz)
         for j,(b,_,_,m) in enumerate(HAIRB): setw(b,dict(back=half,front=half,back2=Rc,tail=Rh)[m]@hg(*hs[i,j]))

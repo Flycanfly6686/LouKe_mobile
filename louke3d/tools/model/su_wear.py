@@ -71,8 +71,8 @@ def moves(g):
     TL=np.radians(-21.); RP=lambda t=TL,y=0.,x=0.:ry(y)@rx(x)@rz(t)
     def hold(q,o,Rb,sl=0.,sm_=0.,cu=.35):
         q['pipa']=(o,Rb); at=lambda x,y,z:A(o)+Rb@A([x,y,z]); d=lambda *v:Rb@A(v)
-        q.update(wL=at(.062,.150+sl,.030),pL=(.75,-.75,-.05),hL=(d(-.72,.62,.18),d(.42,.30,.86)),cL=.20+cu*.22,thL=.35,wR=at(-.092+.010*sm_,-.045-.018*sm_,.050),pR=(-.85,-.55,-.05),hR=(d(.93,.10-.22*sm_,-.12),d(-.05,.25,.96)),cR=.07+.12*(sm_*.5+.5),thR=.1); return q
-    def pipa_(t): q=idle(t); b=s_(t*2); q['hd']=E3(8,-9+4*s_(t),7); q['nk']=E3(5); return hold(q,(.006,.402+.0015*b,.158),RP())
+        q.update(wL=at(.068,.150+sl,.034),pL=(.95,-.50,.10),hL=(d(-.72,.62,.18),d(.42,.30,.86)),cL=.20+cu*.22,thL=.35,wR=at(-.092+.010*sm_,-.045-.018*sm_,.050),pR=(-.85,-.55,-.05),hR=(d(.93,.10-.22*sm_,-.12),d(-.05,.25,.96)),cR=.07+.12*(sm_*.5+.5),thR=.1); return q
+    def pipa_(t): q=idle(t); b=s_(t*2); q['hd']=E3(8,-9+4*s_(t),7); q['nk']=E3(5); return hold(q,(.006,.402+.0015*b,.174),RP())
     def seat(t,b,w): return dict(hp=(0,.405-.6+.082-.20+.022,-.02),hr=E3(-3),sp=E3(3+.7*b),ch=E3(2-b),nk=E3(4),hd=E3(4+.6*b,7*w,2),bl=blink(t,.2,.62,.65),aL=(.060,GY,.290),aR=(-.060,GY,.268),yL=6,yR=6,stool=((0,-.6,-.03),np.eye(3)))
     def sit(t): b=s_(t*2); q=seat(t,b,s_(t)); y=-.300; q.update(wL=(.058,.325+y,.180),wR=(-.058,.318+y,.188),pL=(.8,-.35,-.5),pR=(-.8,-.35,-.5),hL=((-.86,-.10,.36),(.05,.92,.36)),hR=((.86,-.06,.32),(-.05,.92,.36)),cL=.28,cR=.26); return q
     def play(t):

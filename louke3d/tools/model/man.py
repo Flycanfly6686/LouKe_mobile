@@ -11,12 +11,21 @@ def beard(H,L=.10,n=13,wide=.050,w=.0115,rows_=2,y0=None,chain=None,t=(.2,.5),ti
     J=H.J; my=gown.S.fy[0][2]; hw=float(gown.S.hw[2][1]) if False else 1.
     for r in range(rows_):
         for i in range(n):
-            u=(i+.5*(r%2)+.25)/(n-.5)*2-1; x=wide*u; yr=((my if y0 is None else y0)-.013-.010*r)+(.030+.012*r)*abs(u)**2.2; ln=L*(1-.62*abs(u)**1.6)*(1-.16*r)+J(.010); P=[(x,yr),(x*(.90+.10*(1-tip))+J(.002),yr-ln*.45),(x*tip+J(.004),yr-ln)]; H.add(strand_on(P,w+J(.0015),off=.0095+.004*r),chain,t)
+            u=(i+.5*(r%2)+.25)/(n-.5)*2-1; x=wide*u; yr=((my if y0 is None else y0)-.013-.010*r)+(.030+.012*r)*abs(u)**2.2; ln=L*(1-.62*abs(u)**1.6)*(1-.16*r)+J(.010); P=[(x,yr),(x*(.90+.10*(1-tip))+J(.002),yr-ln*.45),(x*tip+J(.004),yr-ln)]; H.add(strand_hug(P,w+J(.0015),off=.0022+.0028*r),chain,t)
+def hug(P,off,n=14):   # 貼著臉皮長的鬍子：只量臉，不量衣服；過了下巴就順勢垂下，不往脖子縮
+    pts=gown.smooth_pts([(a,b,0) for a,b in P],n)[:,:2]; z=np.linspace(-.02,.16,361).astype(np.float32); out=[]; last=None; ch=.7125
+    for x,y in pts:
+        d=gown.head(np.stack([np.full(361,x),np.full(361,max(y,ch)),z],-1).astype(np.float32)); i=np.flatnonzero(d<off); v=float(z[i[-1]]) if len(i) else None
+        if v is None or (last is not None and v<last-.012): v=(last if last is not None else .03)-.0004
+        if y<ch and last is not None: v=min(v,last)-.0006
+        out.append(v); last=v
+    from scipy.ndimage import gaussian_filter1d; return np.column_stack([pts,gaussian_filter1d(np.array(out),1.,mode='nearest')])
+def strand_hug(P,w,off=.003,n=20,thick=.34): return gown.strand(hug(P,off),w,thick,n)
 def strand_on(P,w,off=.008,n=20,thick=.34): return gown.strand(gown.hang(P,off),w,thick,n)
 def mustache(H,k=6,L=.026,w=.0068,drop=.012,spread=1.):
     J=H.J; my,by=gown.S.fy[0][2:4]; y=(my*.40+by*.60)
     for s in(1,-1):
-        for i in range(k): u=i/(k-1); x=(.0025+.017*u)*spread; H.add(strand_on([(s*x,y+.001-.002*u),(s*(x+L*.45),y-.004-drop*.35*(.5+u)),(s*(x+L*(.75+.25*u))+J(.001),y-.006-drop*(.6+.5*u))],w,.0065,14))
+        for i in range(k): u=i/(k-1); x=(.0025+.017*u)*spread; H.add(strand_hug([(s*x,y+.001-.002*u),(s*(x+L*.45),y-.004-drop*.35*(.5+u)),(s*(x+L*(.75+.25*u))+J(.001),y-.006-drop*(.6+.5*u))],w,.0022,14))
 def comb(H,TIE,w=.026,arc=.90,lift=.0205,end=.013,back=True,ymax=9.,root=.0125):   # 往後上梳攏的頭髮；ymax 帽子以下才長
     lock,hairline=gown.lock,gown.hairline; J=H.J; ys=[y for y,_ in gown.S.FW if y>.80]; top=max(ys)
     for s in(1,-1):
