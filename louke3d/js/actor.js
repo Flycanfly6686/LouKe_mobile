@@ -1,6 +1,7 @@
 // 從頭建模、帶骨架的角色（models/*.glb）。對外介面跟 figure.js 的角色一致，所以展示頁和大堂都能直接用
 import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
+import { readLods, addLods } from './lod.js';
 
 // 已有全新建模的角色：pace 走路動作本身的前進速度（公尺／秒）、eye 眼睛高度（由上往下）、bow 行禮的名稱、skin 膚色亮度、rim 膚色邊光、lit 衣服受場景燈光的比例、tint 衣服自發光的偏色（調色會把褐色推得很橘，先往冷色拉一點）
 export const ACTORS = {
@@ -33,32 +34,53 @@ const key = (m, k, r = 1) => { m.onBeforeCompile = s => { s.fragmentShader = s.f
       totalEmissiveRadiance = totalEmissiveRadiance * ${k.toFixed(2)} * (.10 + 1.05 * smoothstep(-.1, 1., kd)) + emissive.r * vec3(.006, .05, .045) * rim * ${r.toFixed(2)}; }`); }; };
 const cache = {}, done = {};
 // 貼圖直接由檔案內的位元組解碼，不經過 blob 網址
-const texPlugin = parser => ({ name: 'direct_texture', loadTexture: async i => { const j = parser.json, d = j.images[j.textures[i].source], b = await parser.getDependency('bufferView', d.bufferView), t = new THREE.Texture(await createImageBitmap(new Blob([b], { type: d.mimeType }))); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; t.needsUpdate = true; parser.associations.set(t, { textures: i }); return t; } });
+const texPlugin = cap => parser => ({ name: 'direct_texture', loadTexture: async i => { const j = parser.json, d = j.images[j.textures[i].source], b = await parser.getDependency('bufferView', d.bufferView); let im = await createImageBitmap(new Blob([b], { type: d.mimeType })); if (cap && im.width > cap) { const s = await createImageBitmap(im, { resizeWidth: cap, resizeHeight: Math.round(im.height * cap / im.width), resizeQuality: 'high' }); im.close(); im = s; } const t = new THREE.Texture(im); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; t.needsUpdate = true; parser.associations.set(t, { textures: i }); return t; } });
 
-// 最多留六位在記憶體裡，太久沒看、也不在場景中的先放掉
+// 大堂同時會有好幾位，貼圖縮到 cap 省顯示記憶體；展示頁不縮。太久沒看、也不在場景中的先放掉
 const used = [];
-export function loadActor(id) {
-  if (used.includes(id)) used.splice(used.indexOf(id), 1); used.push(id);
-  for (const o of used.slice(0, -6)) if (done[o] && !done[o].group.parent) { done[o].dispose(); delete done[o]; delete cache[o]; used.splice(used.indexOf(o), 1); }
-  return cache[id] ??= build(id).then(a => done[id] = a).catch(e => { delete cache[id]; throw e; });
+export function loadActor(id, cap = 0) {
+  const k = id + '@' + cap; if (used.includes(k)) used.splice(used.indexOf(k), 1); used.push(k);
+  for (const o of used.slice(0, -8)) if (done[o] && !done[o].group.parent) { done[o].dispose(); delete done[o]; delete cache[o]; used.splice(used.indexOf(o), 1); }
+  return cache[k] ??= build(id, cap).then(a => done[k] = a).catch(e => { delete cache[k]; throw e; });
 }
-async function build(id) {
-  const g = await new GLTFLoader().register(texPlugin).loadAsync(`models/${id}.glb`), group = new THREE.Group(), body = g.scene, mats = [], U = {}; let tris = 0;
+// 遠近精細度：近看用全部的面，超過 LOD.near 公尺用中等，影子和地面倒影用最少的面
+export const LOD = { near: 3.2, cam: null };
+const wp = new THREE.Vector3(), QA = new THREE.Quaternion(), QB = new THREE.Quaternion(), QC = new THREE.Quaternion(), EE = new THREE.Euler();
+// 走路用的替代動作（端著盤子、扛著鹽、提著燈……）與它的步速
+export const GAIT = { afu: { carry: .62 }, he: { swalk: .39 }, qian: { lwalk: .29 }, zhou: { haul: .47 } };
+async function build(id, cap) {
+  const lodp = readLods(id).catch(() => null), g = await new GLTFLoader().register(texPlugin(cap)).loadAsync(`models/${id}.glb`), group = new THREE.Group(), body = g.scene, mats = [], meshes = [], U = {}; let tris = 0;
   group.add(body); for (const k of ['uFake', 'uWire', 'uFoot', 'uSelf']) U[k] = { value: 0 };
-  body.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; mats.push(o.material); o.material.emissiveMap = o.material.map; key(o.material, o.material.name === 'skin' ? ACTORS[id].skin : 1, o.material.name === 'skin' ? ACTORS[id].rim : 1); if (o.material.name === 'skin') o.material.color.setRGB(.7, .55, .42); else o.material.color.setRGB(...ACTORS[id].lit); tris += o.geometry.index.count / 3; } });
+  body.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = cap === 0; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .8, 0), 1.7); tris += o.geometry.index.count / 3; meshes.push(o); mats.push(o.material); o.material.emissiveMap = o.material.map; key(o.material, o.material.name === 'skin' ? ACTORS[id].skin : 1, o.material.name === 'skin' ? ACTORS[id].rim : 1); if (o.material.name === 'skin') o.material.color.setRGB(.7, .55, .42); else o.material.color.setRGB(...ACTORS[id].lit); } });
+  const lodx = await lodp; for (const m of meshes) {
+    const lod = addLods(m.geometry, lodx, meshes.indexOf(m)), use = (g, i) => { g.drawRange.start = lod[i][0]; g.drawRange.count = lod[i][1]; }; await new Promise(r => setTimeout(r));
+    m.onBeforeRender = (r, sc, c, g) => use(g, a.solid ? 0 : c !== LOD.cam && LOD.cam ? 2 : wp.setFromMatrixPosition(m.matrixWorld).distanceTo(c.position) > LOD.near ? 1 : 0); m.onBeforeShadow = (r, o, c, sc, g) => use(g, a.solid ? 0 : 2);
+  }
   const bones = []; body.traverse(o => { if (o.isBone && o.parent?.isBone && !/^(tray|broom|stool|pipa|sword|hoop|needle|cleaver|garlic|block|letter|paper|pen|lid|hips|pole|bask|packet|mortar|pestle|baby|lamp|whisk|talis|fan|clap|bird|bowl|sack|abacus|rag|knife|lion)/.test(o.name)) bones.push(o); });
   const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(bones.length * 6), 3)); const lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xffa040, depthTest: false })); lines.frustumCulled = false; lines.renderOrder = 9; lines.visible = false; group.add(lines);
   const mix = new THREE.AnimationMixer(body), acts = Object.fromEntries(g.animations.map(c => [c.name, mix.clipAction(c)])), v = new THREE.Vector3(); let now = null, walk = 0;
+  const B = n => body.getObjectByName(n), hd = B('head'), nk = B('neck'), chain = []; for (let b = nk.parent; b?.isBone; b = b.parent) chain.unshift(b); const lids = ['lidL', 'lidR'].map(B).filter(Boolean).map(b => [b, b.position.clone(), b.quaternion.clone(), b.scale.clone()]);
+  // 在角色自己的座標系裡，把脖子和頭多轉一點（yaw 左右、pitch 上下）
+  const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(); let turned = false; const turn = (b, up, y, p) => { QB.setFromEuler(EE.set(p, y, 0, 'YXZ')); QC.copy(up).invert(); b.quaternion.premultiply(up).premultiply(QB).premultiply(QC); };
   const a = {
-    group, U, tris, moves: g.animations.map(c => [c.name, c.name === 'bow' ? ACTORS[id].bow : LABEL[c.name] ?? c.name]), actor: true, low: { len: .6 }, full: true, scale: .95, wk: 1, meta: { w: 1, h: 1.6, eyes: [[.5, ACTORS[id].eye]] }, bones,
+    group, U, tris, moves: g.animations.map(c => [c.name, c.name === 'bow' ? ACTORS[id].bow : LABEL[c.name] ?? c.name]), actor: true, id, solid: cap === 0, look: null, lookMax: 1.05, ly: 0, lp: 0, noBlink: false, low: { len: .6 }, full: true, scale: .95, wk: 1, meta: { w: 1, h: 1.6, eyes: [[.5, ACTORS[id].eye]] }, bones,
     play(n, fade = .28) { if (now === n) return; const next = acts[n].reset(); next.timeScale = 1; next.play(); if (now) next.crossFadeFrom(acts[now], fade, false); now = n; },
     get move() { return now; }, get walk() { return walk; }, set walk(s) { walk = s; a.play(s ? 'walk' : 'idle'); if (s) acts.walk.timeScale = s / ACTORS[id].pace; },
+    gait(n, s) { walk = s; a.play(n); acts[n].timeScale = s / (GAIT[id]?.[n] ?? ACTORS[id].pace); },
+    seated: n => { const c = g.animations.find(c => c.name === n), t = c?.tracks.find(t => t.name === 'stool.scale'); return !!t && t.values[0] > .5; },
+    len: n => acts[n]?.getClip().duration ?? 0,
+    shadow(on) { for (const m of meshes) m.castShadow = on; },
+    headAt(o) { group.updateMatrixWorld(true); return hd.getWorldPosition(o).setY(o.y + .075); },
     skeleton(on) { lines.visible = on; for (const m of mats) { m.transparent = on; m.opacity = on ? .45 : 1; m.needsUpdate = true; } },
-    reset() { mix.stopAllAction(); now = null; walk = 0; a.play('idle', 0); a.skeleton(false); U.uWire.value = 0; body.rotation.set(0, 0, 0); },
+    reset() { mix.stopAllAction(); now = null; walk = 0; a.play('idle', 0); a.look = null; a.ly = a.lp = 0; a.noBlink = false; a.lookMax = 1.05; a.shadow(true); group.visible = true; a.skeleton(false); U.uWire.value = 0; body.rotation.set(0, 0, 0); },
     setFull: () => true, setHeight() {},
     dispose() { mix.stopAllAction(); lg.dispose(); lines.material.dispose(); body.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.skeleton?.dispose(); } }); for (const m of mats) { m.map?.dispose(); m.normalMap?.dispose(); m.roughnessMap?.dispose(); m.dispose(); } },
     glow(k) { const c = ACTORS[id].tint; for (const m of mats) if (c && m.name !== 'skin') m.emissive?.setRGB(c[0] * k, c[1] * k, c[2] * k); else m.emissive?.setScalar(k); },
-    update(T, dt) { mix.update(dt); for (const m of mats) m.wireframe = U.uWire.value > .5; if (lines.visible) { group.updateMatrixWorld(true); const p = lg.attributes.position; bones.forEach((b, i) => { b.getWorldPosition(v); group.worldToLocal(v); p.setXYZ(i * 2, v.x, v.y, v.z); b.parent.getWorldPosition(v); group.worldToLocal(v); p.setXYZ(i * 2 + 1, v.x, v.y, v.z); }); p.needsUpdate = true; } }
+    update(T, dt) { if (turned) { nk.quaternion.copy(q0); hd.quaternion.copy(q1); } mix.update(dt); q0.copy(nk.quaternion); q1.copy(hd.quaternion); turned = false;   // 動作沒變的骨頭，mixer 不會重寫，所以加上去的轉頭要先還原
+      if (a.noBlink) for (const [b, p, q, s] of lids) { b.position.copy(p); b.quaternion.copy(q); b.scale.copy(s); }
+      let ty = 0, tp = 0; if (a.look) { group.worldToLocal(v.copy(a.look)); const h = Math.hypot(v.x, v.z), y = Math.atan2(v.x, v.z); if (Math.abs(y) < a.lookMax + .9 && h > .2) { ty = Math.max(-a.lookMax, Math.min(a.lookMax, y)); tp = Math.max(-.35, Math.min(.35, Math.atan2(hd.matrixWorld.elements[13] + .07 - v.y, h) * .7)); } }
+      const k = 1 - Math.exp(-dt * (a.lookK ?? 5)); a.ly += (ty - a.ly) * k; a.lp += (tp - a.lp) * k;
+      if (Math.abs(a.ly) + Math.abs(a.lp) > .004) { turned = true; QA.identity(); for (const b of chain) QA.multiply(b.quaternion); turn(nk, QA, a.ly * .4, a.lp * .4); QA.multiply(nk.quaternion); turn(hd, QA, a.ly * .6, a.lp * .6); } for (const m of mats) m.wireframe = U.uWire.value > .5; if (lines.visible) { group.updateMatrixWorld(true); const p = lg.attributes.position; bones.forEach((b, i) => { b.getWorldPosition(v); group.worldToLocal(v); p.setXYZ(i * 2, v.x, v.y, v.z); b.parent.getWorldPosition(v); group.worldToLocal(v); p.setXYZ(i * 2 + 1, v.x, v.y, v.z); }); p.needsUpdate = true; } }
   };
   a.reset(); return a;
 }

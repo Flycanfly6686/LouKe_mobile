@@ -1,11 +1,21 @@
-# 樓客 3D 試玩版（第一夜）
+# 樓客 3D 試玩版（三夜三天）
 瀏覽器限制 3D 程式不能直接雙擊 `index.html` 開啟，需要本機伺服器。Windows 裝好 Python 後，雙擊 `start.bat` 即可。
 
 - `js/main.js` 玩法與介面　`js/world.js` 場景建模　`js/figure.js` 角色網格　`js/post.js` 墨綠版畫風後製
+- `js/day.js` 白天大堂的玩法　`js/crowd.js` 找路、走動、各人的作息　`js/autoq.js` 自動畫質　`js/lod.js` 遠近精細度
+- `js/day_data.js` 白天的台詞，由 `tools/build_day.cjs` 從原作 `story.js` 產生
 - `js/data.js` 台詞，由 `tools/build_data.cjs` 從原作 `story.js` 產生
 - `art/` 角色與手部素材，由 `tools/build_figures.py`、`tools/build_hands.py` 從原畫產生
 
-使用的外部成果：three.js（MIT）、Real-ESRGAN（BSD-3，放大原畫）、Depth Anything V2 Small（Apache-2.0，估計深度）。後兩者只在製作素材時使用。
+使用的外部成果：three.js（MIT）、meshoptimizer（MIT，減面與索引解碼）、Real-ESRGAN（BSD-3，放大原畫）、Depth Anything V2 Small（Apache-2.0，估計深度）。後兩者只在製作素材時使用。
+
+## 玩法流程
+
+夜裡五個人叩門，盤查後決定開不開門；三更可能有活人被換掉、可能做噩夢；清晨收房錢、知道被擋在門外的人怎麼了；白天在大堂有 8 次行動，用掉一半進入午後，大堂換一批人；用完或按「入夜」就天黑。三夜三天後結算。畫皮多過活人就屠樓。每次天亮、入夜自動存檔（瀏覽器的 localStorage）。
+
+- 畫皮在大堂裡有看得出來的樣子：沒有影子、不眨眼、或一直盯著你（`day.js` 的 `SHOWS`）。
+- 新增站位或障礙：`js/world.js` 的 `STATIONS`、`SOLID`。每個人會做什麼：`js/crowd.js` 的 `DO`。
+- 畫質預設「自動」：依實際流暢度升降，設定裡可以改成固定。
 
 ## 全身模型
 
@@ -31,4 +41,5 @@
 - 角色專屬：阿福、蘇姑娘是 `角色_form.py`（形體與頭髮）加 `角色_paint.py`（上色，臉的筆觸取自 `art/`），`su_wear.py` 是蘇姑娘的琵琶與動作；沈姑娘、葉姑娘、秦嬸、王嫂、啞姑和其餘 11 位各只有一個檔案（例如 `shen.py`、`han.py`），服裝規格、配色、道具和專屬動作都寫在裡面。
 - `python parts.py 角色 暫存.pkl`：塑形加上色，每位數分鐘。想先看草稿可設環境變數 `DRAFT=1.7`，解析度較低、不到一分鐘。
 - `python moves.py 角色 暫存.pkl ../../models/角色.glb`：綁骨架、做動作、輸出。只改動作時重跑這一步即可。
+- 重建過形體（頂點變了）的角色，要再跑 `MESHOPT=meshoptimizer套件資料夾 node ../build_lod.mjs 角色`，更新 `models/lod/角色.bin`。
 

@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import D from './data.js';
 import { loadFigure, loadHands } from './figure.js';
-import { loadActor, ACTORS } from './actor.js';
+import { loadActor, ACTORS, LOD } from './actor.js';
+import { AutoQ, LADDER } from './autoq.js';
+import { makeDay, makeFake, fakesIn, here, isIn, note } from './day.js';
+import S from './day_data.js';
 import { Post } from './post.js';
 import * as W from './world.js';
 
@@ -12,15 +15,17 @@ const store = (k, v) => { try { if (v === undefined) return localStorage.getItem
 
 // ---------- 畫質 ----------
 const Q = { low: { n: '低', px: .7, ms: 0, shadow: 1024, refl: 384, rain: 1500, lights: 3 }, mid: { n: '中', px: 1, ms: 2, shadow: 2048, refl: 768, rain: 2800, lights: 4 }, high: { n: '高', px: 1.5, ms: 4, shadow: 2048, refl: 1024, rain: 4200, lights: 5 }, ultra: { n: '極高', px: 2, ms: 4, shadow: 4096, refl: 2048, rain: 6500, lights: 5 } };
-let qk = store('louke3d_q'); if (!Q[qk]) qk = 'high'; const forced = !!store('louke3d_q');
+let qm = store('louke3d_q'); if (!Q[qm]) qm = 'auto'; let ai = +(store('louke3d_auto') ?? 5); if (!LADDER[ai]) ai = 5; let qk = qm === 'auto' ? LADDER[ai][0] : qm;   // qm：玩家選的（auto 或固定）；qk：現在用的
 let rend; try { rend = new THREE.WebGLRenderer({ canvas: $('c'), antialias: false, powerPreference: 'high-performance' }); }
 catch (e) { $('load-t').textContent = '這台電腦的瀏覽器沒有開啟 WebGL，無法顯示 3D 畫面。請更新顯示卡驅動，或改用 Chrome、Edge。'; throw e; }
 rend.shadowMap.enabled = true; rend.shadowMap.type = THREE.PCFSoftShadowMap; rend.autoClear = true; rend.info.autoReset = false;
-const post = new Post(rend), cam = new THREE.PerspectiveCamera(36, 16 / 9, .08, 120); let scale = 1;
+const post = new Post(rend), cam = new THREE.PerspectiveCamera(36, 16 / 9, .08, 120); LOD.cam = cam; let scale = 1;
 function resize() { const w = innerWidth, h = innerHeight, q = Q[qk]; let p = Math.min(q.px, Math.max(devicePixelRatio || 1, q.px > 1.9 ? 1.5 : 1)); p = Math.min(p, Math.sqrt(8.3e6 / (w * h))) * scale; rend.setPixelRatio(p); rend.setSize(w, h, false); post.size(Math.max(2, w * p | 0), Math.max(2, h * p | 0), q.ms); cam.aspect = w / h; }
 addEventListener('resize', resize);
 const st = {}; let cur = null;
-function setQ(k, save = true) { qk = k; if (save) store('louke3d_q', k); const q = Q[k]; for (const s of Object.values(st)) { s.sc.traverse(o => { if (o.isSpotLight && o.castShadow) { o.shadow.mapSize.setScalar(q.shadow); o.shadow.map?.dispose(); o.shadow.map = null; } if (o.isReflector) o.getRenderTarget().setSize(q.refl, q.refl); if (o.geometry?.isInstancedBufferGeometry) o.geometry.instanceCount = Math.min(q.rain, o.geometry.attributes.a.count); }); } resize(); }
+const NEAR = { low: 1.9, mid: 2.6, high: 3.4, ultra: 6 }, auto = new AutoQ(ai, (k, sc, i) => { store('louke3d_auto', i); if (qm === 'auto') useQ(k, sc); });
+function setQ(k) { qm = k; store('louke3d_q', k); if (k === 'auto') { auto.hold(1); useQ(...LADDER[auto.i]); } else useQ(k); }
+function useQ(k, sc = 1) { const same = k === qk && st.hall && useQ.on; qk = k; scale = sc; useQ.on = true; LOD.near = NEAR[k]; if (same) return resize(); const q = Q[k]; for (const s of Object.values(st)) { s.sc.traverse(o => { if (o.isSpotLight && o.castShadow) { o.shadow.mapSize.setScalar(q.shadow); o.shadow.map?.dispose(); o.shadow.map = null; } if (o.isReflector) o.getRenderTarget().setSize(q.refl, q.refl); if (o.geometry?.isInstancedBufferGeometry) o.geometry.instanceCount = Math.min(q.rain, o.geometry.attributes.a.count); }); } resize(); }
 
 // ---------- 鏡頭 ----------
 const C = { p: new THREE.Vector3(0, 1.5, .85), l: new THREE.Vector3(0, 1.5, -1.45), f: 36.1, sway: 1, par: 1, k: 2.2 }, cp = C.p.clone(), cl = C.l.clone(); let cf = 36.1;
@@ -40,7 +45,7 @@ function frame(now) {
   const asp = cam.aspect; cam.fov = asp < 1.5 ? 2 * Math.atan(Math.tan(cf * Math.PI / 360) * Math.min(1.7, 1.5 / asp)) * 180 / Math.PI : cf; cam.updateProjectionMatrix();
   if (lampL) { lampK += (lampOn - lampK) * (1 - Math.exp(-dt * 4)); const f = 1 + Math.sin(T * 11) * .05 + Math.sin(T * 27) * .04; lampL.intensity = lampK * 1.15 * f; const a = lampAt; lampL.position.set(a.x + ms.x * .34, a.y + ms.y * .2, a.z); lampM.visible = lampK > .02; lampM.position.set(lampL.position.x + .3, lampL.position.y - .33 - (1 - lampK) * .5, lampL.position.z + .03); lampM.rotation.z = Math.sin(T * 2) * .06; }
   for (const f of figs) if (f.group.visible) f.update(T, dt, (cam.position.x - f.group.position.x) * .32, (cam.position.y - 1.5) * -.2); cur.tick(T); post.U.time.value = T; post.U.warm.value = cur.warm ?? 1; post.U.expo.value = cur.expo ?? 1; rend.info.reset(); if (!window.__skip || !(fpsN % window.__skip)) post.render(cur.sc, cam);
-  fpsN++; fpsT += raw; if (fpsT > 3) { const fps = fpsN / fpsT; window.__fps = fps; if (fps < 26 && !forced && !window.__noadapt && qk !== 'low') { if (++slow > 1) { slow = 0; setQ({ ultra: 'high', high: 'mid', mid: 'low' }[qk], false); toast(`畫面較吃力，已把畫質調為「${Q[qk].n}」`); } } else slow = 0; fpsN = fpsT = 0; }
+  fpsN++; if (qm === 'auto' && !window.__noadapt) auto.frame(raw); else auto.hold(1);
 }
 const lampAt = new THREE.Vector3(0, 1.42, -.35);
 
@@ -55,7 +60,7 @@ const hideDialog = () => { $('dialog').classList.remove('on', 'bare'); acts([]);
 async function narrate(ls) { $('narr').classList.add('on'); for (const l of ls) { await type($('narr-t'), l, 45); await new Promise(r => { adv = r; }); } $('narr').classList.remove('on'); }
 function acts(l) { const g = document.createElement('span'); g.className = 'end'; const bs = l.map(a => { const b = document.createElement('button'); b.textContent = a.t; b.className = a.c || ''; b.disabled = !!a.off; b.onclick = () => { b.blur(); a.f(); }; if (a.e) { g.append(b); return null; } return b; }).filter(Boolean); $('acts').replaceChildren(...bs, ...(g.children.length ? [g] : [])); }
 const fade = (to, d = .6) => { const a = post.U.fade.value; return tween(d, k => post.U.fade.value = a + (to - a) * k); };
-const cut = async f => { await fade(1, .45); await f(); await sleep(60); await fade(0, .6); };
+const cut = async f => { auto.hold(2.5); await fade(1, .45); await f(); await sleep(60); await fade(0, .6); auto.hold(1.2); };
 let pr = null; function panel(h, cls = '') { $('panel-in').innerHTML = h; $('panel-in').className = cls; $('panel').classList.add('on'); $('panel-in').scrollTop = 0; return new Promise(r => pr = r); }
 function closePanel() { if (!$('panel').classList.contains('on') || $('panel-in').classList.contains('lock')) return; $('panel').classList.remove('on'); const r = pr; pr = null; r && r(); }
 $('panel').addEventListener('click', e => { if (e.target.id === 'panel' || e.target.closest('[data-x]')) { if (e.target.closest('[data-x]')) $('panel-in').classList.remove('lock'); closePanel(); } });
@@ -72,34 +77,55 @@ let M; async function boot() {
   const step = async (k, t, f) => { bar(k, t); await sleep(30); return f(); };
   await step(.08, '刻木紋、鋪石板', () => { M = W.makeMats(true); }); await step(.35, '搭起霜渡鎮長街', () => { st.street = W.makeStreet(M, Q[qk]); }); await step(.55, '佈置歸雁樓大堂', () => { st.hall = W.makeHall(M, Q[qk]); }); await step(.7, '糊上窗紙', () => { st.room = W.makeRoom(M, Q[qk]); st.stage = W.makeStage(M, Q[qk]); st.hands = handsScene(); });
   lampL = new THREE.PointLight(0xffa04a, 0, 5, 1.6); st.street.sc.add(lampL); lampM = W.handLantern(M); st.street.sc.add(lampM); const inn = new THREE.PointLight(0xffa858, 7, 7, 1.6); inn.position.set(.9, 2, 2.3); st.street.inn = inn; st.street.sc.add(inn);
-  await step(.8, '老周正走在路上', () => loadFigure('zhou', P.zhou)); resize(); setQ(qk, false); bar(1, ''); await title(); $('load').classList.add('off'); requestAnimationFrame(frame);
+  await step(.8, '老周正走在路上', () => loadFigure('zhou', P.zhou)); resize(); useQ(qk, qm === 'auto' ? LADDER[auto.i][1] : 1); auto.hold(4); bar(1, ''); await title(); $('load').classList.add('off'); requestAnimationFrame(frame);
 }
 function handsScene() { const sc = new THREE.Scene(); sc.background = new THREE.Color(0x010403); const h = new THREE.HemisphereLight(0x8fe8d2, 0x0a2622, .75), l = new THREE.SpotLight(0xe9fff8, 9, 8, .75, .9, 1.4); l.castShadow = true; l.shadow.mapSize.setScalar(2048); l.shadow.bias = -.003; sc.add(h, l, l.target); return { sc, l, tick() { l.position.set(ms.x * 1.5, 1 + ms.y * .9, 1.75); l.target.position.set(ms.x * .5, ms.y * .35 - .2, 0); } }; }
 
 // ---------- 主畫面 ----------
 async function title() {
+  day.stop(); const sv = loadSave(); $('b-cont').hidden = !sv; if (sv) $('b-cont').textContent = `繼續（第${N3[sv.phase === 'day' ? sv.day - 1 : sv.day]}${sv.phase === 'day' ? '天' : '夜'}）`;
   clearFigs(); lampOn = 0; post.U.red.value = 0; post.U.glitch.value = 0; const f = put(st.street.sc, place(await loadFigure('zhou', P.zhou), -.52, -1.5)); f.U.uFake.value = 1; st.street.setDoor(1); cur = st.street; view([.12, 1.52, .75], [.12, 1.52, -1.45], 36, { cut: 1 }); $('title').classList.add('on'); $('hud').classList.remove('on'); SFX.setAmbience('title');
 }
-$('b-start').onclick = async () => { SFX.init(); $('title').classList.remove('on'); await fade(1, .7); await night(); };
+$('b-start').onclick = async () => { SFX.init(); $('title').classList.remove('on'); await fade(1, .7); await play(newGame()); };
+$('b-cont').onclick = async () => { const g = loadSave(); if (!g) return; SFX.init(); $('title').classList.remove('on'); await fade(1, .7); await play(g); };
 $('b-fig').onclick = async () => { SFX.init(); $('title').classList.remove('on'); await cut(() => gallery()); };
-$('b-set').onclick = $('gear').onclick = () => { SFX.init(); const v = SFX.getVolume(); panel(`<h2>設定</h2><p class="lb">畫質</p><div class="seg">${Object.entries(Q).map(([k, q]) => `<button data-q="${k}" class="${k === qk ? 'sel' : ''}">${q.n}</button>`).join('')}</div><label>背景聲<input id="v-m" type="range" min="0" max="1" step=".05" value="${v.music}"></label><label>音效<input id="v-s" type="range" min="0" max="1" step=".05" value="${v.sfx}"></label><div class="row"><button id="b-full">全螢幕</button><button data-x>關閉</button></div>`); $('panel-in').querySelectorAll('[data-q]').forEach(b => b.onclick = () => { setQ(b.dataset.q); window.__noadapt = true; $('panel-in').querySelectorAll('[data-q]').forEach(x => x.classList.toggle('sel', x === b)); }); $('v-m').oninput = e => SFX.setVolume('music', +e.target.value); $('v-s').oninput = e => SFX.setVolume('sfx', +e.target.value); $('b-full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => toast('這個視窗不允許全螢幕，請按 F11。')); };
+const qNow = () => qm === 'auto' ? `依流暢度自動調整，目前是「${Q[qk].n}」。` : `固定在「${Q[qk].n}」。`;
+$('b-set').onclick = $('gear').onclick = () => { SFX.init(); const v = SFX.getVolume(); panel(`<h2>設定</h2><p class="lb">畫質</p><div class="seg">${[['auto', { n: '自動' }], ...Object.entries(Q)].map(([k, q]) => `<button data-q="${k}" class="${k === qm ? 'sel' : ''}">${q.n}</button>`).join('')}</div><p class="tip" id="q-now">${qNow()}</p><label>背景聲<input id="v-m" type="range" min="0" max="1" step=".05" value="${v.music}"></label><label>音效<input id="v-s" type="range" min="0" max="1" step=".05" value="${v.sfx}"></label><div class="row"><button id="b-full">全螢幕</button><button data-x>關閉</button></div>`); $('panel-in').querySelectorAll('[data-q]').forEach(b => b.onclick = () => { setQ(b.dataset.q); $('q-now').textContent = qNow(); $('panel-in').querySelectorAll('[data-q]').forEach(x => x.classList.toggle('sel', x === b)); }); $('v-m').oninput = e => SFX.setVolume('music', +e.target.value); $('v-s').oninput = e => SFX.setVolume('sfx', +e.target.value); $('b-full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => toast('這個視窗不允許全螢幕，請按 F11。')); };
 
-// ---------- 第一夜 ----------
-let G; const tellsNow = () => G.tells;
-const noticeHtml = () => `<h2>霜渡縣衙　告示</h2><p>近日畫皮作祟，混跡行旅之中，夜叩店門，假作投宿。</p><p>經仵作驗得，今夜畫皮者有破綻三端：</p><p class="rule">其一，${G.tells.eye.notice}</p><p class="rule">其二，${G.tells.hand.notice}</p><p class="rule">其三，${G.tells.doc.notice}</p><p>畫皮未必盡顯其形，凡見一端，即可斷之。</p><p class="note">${D.era}${D.date}</p><div class="seal">霜渡<br>縣印</div><button class="ok" data-x>收起</button>`;
-$('b-notice').onclick = () => panel(noticeHtml(), 'paper');
-function docHtml(p) { const d = P[p.id].doc, b = p.fake && p.tell === 'doc' ? G.tells.doc.id : '', r = (a, v) => `<p><span>${a}</span>${v}</p>`; return `<h2>路　引</h2>${r('姓名', d.name)}${r('籍貫', d.from)}${r('年歲', d.age)}${r('面貌', b === 'face' ? d.faceBad : d.face)}${r('事由', d.purpose)}${r('簽發', D.era + (b === 'date' ? d.dateBad : d.date))}<p class="note">右給沿途關津，驗明放行。今日是${D.era}${D.date}。</p><div class="seal ${b === 'seal' ? 'bad' : ''}">${d.seal.replace('\n', '<br>')}</div><button class="ok" data-x>交還</button>`; }
+// ---------- 三夜三天 ----------
+let G; const N3 = ['一', '二', '三'], NIGHTS = 3, today = () => S.dates[G.day];   // G.day：已經過了幾個早上。第一夜是 0
+const RUN = new Set(['f', 'asked', 'done_', 'lamp', 'lampUp', 'salted', 'handAsked', 'in', 'done', 'w', 'blind']);   // 不存檔的欄位
+const save = () => store('louke3d_save', JSON.stringify({ ...G, g: undefined, ppl: Object.fromEntries(Object.entries(G.ppl).map(([k, p]) => [k, Object.fromEntries(Object.entries(p).filter(([a]) => !RUN.has(a)))])) }));
+function loadSave() { try { const g = JSON.parse(store('louke3d_save') || 'null'); return g?.v === 1 && g.ppl && g.order ? g : null; } catch { return null; } }
+const person = id => ({ id, fake: false, tell: null, dtell: null, st: 'out', night: 0, aff: 0, chat: 0, said: [], notes: [], secret: false, known: false });
+function newGame() {
+  const l = shuffle(Object.keys(P).filter(k => P[k].kind === 'guest')), order = [l.slice(0, 5), l.slice(5, 10), l.slice(10)], swap = (id, n) => { const a = order.findIndex(x => x.includes(id)); if (a === n) return; const i = order[a].indexOf(id), j = order[n].findIndex(x => x !== 'han'); [order[a][i], order[n][j]] = [order[n][j], order[a][i]]; };
+  swap('han', 2); if (!order[0].includes('zhou') && !order[0].includes('su')) swap(Math.random() < .5 ? 'zhou' : 'su', 0); order.forEach(shuffle);   // 韓捕快的路引是初十簽的，第三夜才會到
+  const ppl = {}; for (const k of Object.keys(P)) ppl[k] = person(k); for (const k of ['afu', 'qin', 'yagu']) ppl[k].st = 'in';
+  return { v: 1, day: 0, phase: 'night', order, ppl, coins: 300, lock: 1, talisman: 1, oil: 2, salt: 2, done: [], got: {}, freeChat: [], seen: [], ap: 0, half: 0 };
+}
+async function play(g) {
+  G = window.__G = g; if (!st.hall) return;
+  for (;;) {
+    if (G.phase === 'night') { save(); await night(); if (await deep()) return ending(true); G.day++; G.phase = 'day'; Object.assign(G, { ap: 8, half: 0, got: {}, freeChat: [], seen: [] }); const pages = dawn(); save(); day.prepare(G); SFX.dawn(); await narrate(pages); }
+    else day.prepare(G);
+    await day.run(G); $('hud').classList.remove('on'); hideDialog(); if (G.day >= NIGHTS) return ending(fakesIn(G).length * 2 > here(G).length + 1); G.phase = 'night';
+  }
+}
+const noticeHtml = () => `<h2>霜渡縣衙　告示</h2><p>近日畫皮作祟，混跡行旅之中，夜叩店門，假作投宿。</p><p>經仵作驗得，今夜畫皮者有破綻三端：</p><p class="rule">其一，${G.tells.eye.notice}</p><p class="rule">其二，${G.tells.hand.notice}</p><p class="rule">其三，${G.tells.doc.notice}</p><p>畫皮未必盡顯其形，凡見一端，即可斷之。</p><p class="note">${D.era}${today()}</p><div class="seal">霜渡<br>縣印</div><button class="ok" data-x>收起</button>`;
+$('b-notice').onclick = () => G.phase === 'day' ? day.book() : panel(noticeHtml(), 'paper');
+function docHtml(p) { const d = P[p.id].doc, b = p.fake && p.tell === 'doc' ? G.tells.doc.id : '', r = (a, v) => `<p><span>${a}</span>${v}</p>`; return `<h2>路　引</h2>${r('姓名', d.name)}${r('籍貫', d.from)}${r('年歲', d.age)}${r('面貌', b === 'face' ? d.faceBad : d.face)}${r('事由', d.purpose)}${r('簽發', D.era + (b === 'date' ? d.dateBad : d.date))}<p class="note">右給沿途關津，驗明放行。今日是${D.era}${today()}。</p><div class="seal ${b === 'seal' ? 'bad' : ''}">${d.seal.replace('\n', '<br>')}</div><button class="ok" data-x>交還</button>`; }
 
 async function night() {
-  const ids = shuffle(Object.keys(P).filter(k => P[k].kind === 'guest')).slice(0, 5); if (!ids.includes('zhou') && !ids.includes('su')) ids[0] = Math.random() < .5 ? 'zhou' : 'su'; shuffle(ids);
-  const nf = Math.random() < .5 ? 2 : 3, fk = new Set(shuffle([...ids]).slice(0, nf)); G = { oil: 2, salt: 2, tells: { eye: rnd(D.tells.eye), hand: rnd(D.tells.hand), doc: rnd(D.tells.doc) }, g: ids.map(id => ({ id, fake: fk.has(id), asked: new Set() })) };
-  let k = shuffle(['eye', 'hand', 'doc']); for (const p of G.g) if (p.fake) { p.tell = k.pop(); if (P[p.id].blind && p.tell === 'eye') { const o = k.pop() || 'doc'; k.push('eye'); p.tell = o; } }
-  window.__G = G; const load = Promise.all(ids.map(i => loadFigure(i, P[i]))); load.catch(() => { }); SFX.setAmbience('quiet'); clearFigs(); st.street.setDoor(0); cur = st.street; V.shut({ cut: 1 });
-  await narrate([D.intro[0], D.intro[1], D.intro[2], '你是歸雁樓的掌櫃。\n今夜有五個人叩門。\n放誰進來，由你決定。']); $('hud').classList.add('on');
-  await panel(noticeHtml(), 'paper'); try { await load; } catch { toast('有角色模型下載失敗，請檢查網路後重新整理。'); return; } SFX.setAmbience('outdoor'); await fade(0, 1);
-  for (let i = 0; i < 5; i++) await knock(G.g[i], i); await deep();
+  const n = G.day, ids = G.order[n], nf = Math.random() < .5 ? 2 : 3, fk = shuffle([...ids]).slice(0, nf); Object.assign(G, { oil: 2, salt: 2, tells: { eye: rnd(D.tells.eye), hand: rnd(D.tells.hand), doc: rnd(D.tells.doc) } });
+  G.g = ids.map(id => Object.assign(G.ppl[id], person(id), { night: n + 1, asked: new Set() })); const k = shuffle(['eye', 'hand', 'doc']), sly = Math.random() < [.5, .6, .7][n] ? fk[0] : null;   // sly：三端破綻都不顯的，只能靠鹽茶、問話和白天慢慢看
+  for (const id of fk) { const p = G.ppl[id]; let t = null; if (id !== sly) { t = k.pop(); if (P[id].blind && t === 'eye') { t = k.pop() || 'doc'; k.push('eye'); } } makeFake(p, t); }
+  const load = Promise.all(ids.map(i => loadFigure(i, P[i]))); load.catch(() => { }); SFX.setAmbience('quiet'); SFX.setUnease(0); clearFigs(); st.street.setDoor(0); cur = st.street; V.shut({ cut: 1 }); $('hud').classList.remove('on');
+  await narrate(n ? [`${today()}。第${N3[n]}夜。\n雨還沒有停，門外又傳來了腳步聲。\n今夜，還有五個人要來。`] : [D.intro[0], D.intro[1], D.intro[2], '你是歸雁樓的掌櫃。\n接下來三夜，每夜有五個人叩門。\n放誰進來，由你決定。']); $('b-notice').textContent = '看告示'; $('b-dusk').hidden = true; hud(0); $('hud').classList.add('on');
+  await panel(noticeHtml(), 'paper'); try { await load; } catch { toast('有角色模型下載失敗，請檢查網路後重新整理。'); return; } SFX.setAmbience('outdoor'); auto.hold(2); await fade(0, 1);
+  for (let i = 0; i < 5; i++) await knock(G.g[i], i);
 }
-const hud = i => { $('h-info').textContent = `第一夜　${i + 1}／5`; $('h-items').textContent = `燈油 ${G.oil}　鹽 ${G.salt}`; };
+const hud = i => { $('h-info').textContent = `第${N3[G.day]}夜　${i + 1}／5`; $('h-items').textContent = `燈油 ${G.oil}　鹽 ${G.salt}`; };
 async function knock(p, i) {
   clearFigs(); const f = p.f = put(st.street.sc, place(await loadFigure(p.id, P[p.id]))); hud(i); st.street.setDoor(0); V.shut(); await sleep(900); SFX.knock(); for (const d of [0, 320, 320]) setTimeout(() => shake = .03, d); await say('', '叩、叩、叩。', true);
   SFX.door(); V.door({ k: 1.7 }); await tween(1.3, k => st.street.setDoor(k)); const done = new Promise(r => p.done = r); door(p); say(P[p.id].name, P[p.id].knock); const open = await done; hideDialog(); lampOn = 0; f.U.uGlow.value = 0;
@@ -112,7 +138,7 @@ function door(p) {
   p.lampUp ? { t: '放下燈', f: () => { p.lampUp = false; lampOn = 0; p.f.U.uGlow.value = 0; V.door(); door(p); } } : { t: p.lamp ? '再舉燈照臉' : `舉燈照臉（燈油 ${G.oil}）`, off: !p.lamp && !G.oil, f: () => lamp(p) }, { t: `奉鹽茶（鹽 ${G.salt}）`, off: p.salted || !G.salt, f: () => salt(p) },
   { t: '開門放行', c: 'yes', e: 1, f: () => sure(p, true) }, { t: '拒之門外', c: 'no', e: 1, f: () => sure(p, false) }]);
 }
-function sure(p, o) { acts([{ t: o ? `讓${P[p.id].name}進門` : `把${P[p.id].name}擋在門外`, c: o ? 'yes' : 'no', f: () => { p.in = o; p.lampUp = false; acts([]); p.done(o); } }, { t: '再想想', f: () => door(p) }]); say('', o ? '開了門，就不能反悔了。' : '雨很大。'); }
+function sure(p, o) { acts([{ t: o ? `讓${P[p.id].name}進門` : `把${P[p.id].name}擋在門外`, c: o ? 'yes' : 'no', f: () => { p.in = o; p.st = o ? 'in' : 'refused'; p.lampUp = false; acts([]); p.done(o); } }, { t: '再想想', f: () => door(p) }]); say('', o ? '開了門，就不能反悔了。' : '雨很大。'); }
 async function lamp(p) {
   const F = p.f, u = F.U; if (!p.lamp) { G.oil--; p.lamp = true; hud(G.g.indexOf(p)); } p.lampUp = true; SFX.lamp(); lampOn = 1; lampAt.set(F.eyeX, F.eyeY - .1, -.72); view([F.eyeX, F.eyeY - .08, -.22], [F.eyeX, F.eyeY - .17, -1.45], 36, { k: 2.4, par: .8 }); acts([]);
   if (p.fake && p.tell === 'eye') { const t = G.tells.eye; u.uGlowC.value.setRGB(...t.color.map(c => (c / 255) ** 2.2)); u.uGlowM.value = { iris: 0, slit: 1, blank: 2 }[t.mode]; tween(1.6, k => u.uGlow.value = p.lampUp ? k : 0); }
@@ -127,23 +153,40 @@ async function hands(p) {
   const back = { t: '收回目光', f: async () => { acts([]); await cut(() => { m.removeFromParent(); m.geometry.dispose(); m.material.map.dispose(); m.material.dispose(); cur = st.street; V.door({ cut: 1 }); }); door(p); say('', `${d.name}站在雨裡，等著你開口。`); } };
   const show = () => acts([{ t: '問這雙手', off: p.handAsked, f: async () => { p.handAsked = true; acts([]); await say('掌櫃', '你的手怎麼了？'); await sleep(400); let t; if (mk && (!bad || G.tells.hand.id === mk.tell)) t = p.fake ? mk.fake : mk.real; else if (bad) t = (D.hand.excuseBy[p.id] || {})[id] || D.hand.excuse[id]; else t = rnd(D.hand.plain); await say(d.name, t.replace(/\{n\}/g, d.name)); show(); } }, back]); show();
 }
+// 三更：畫皮太多就屠樓（回傳 true）；否則可能換掉一個活人、可能做噩夢
 async function deep() {
-  $('hud').classList.remove('on'); const inF = G.g.filter(p => p.in && p.fake), inR = G.g.filter(p => p.in && !p.fake); await fade(1, .3); await narrate(['五個人都來過了。\n你閂上門，吹熄了大堂的燈。', '三更。']);
-  if (inF.length) {
-    const p = rnd(inF), f = await loadFigure(p.id, P[p.id]), R0 = st.room; clearFigs(); put(R0.sc, place(f, 0, -1.6)); f.U.uSelf.value = .05; f.group.position.y -= f.eyeY - 1.87; f.group.position.x -= f.eyeX; R0.cand = 1; R0.face.intensity = 0; R0.back.intensity = 5; f.group.visible = false; cur = R0; view([.25, 1.5, 2.9], [-.25, 1.5, 0], 38, { cut: 1, par: .7 }); SFX.setAmbience('quiet'); await fade(0, 1.4);
-    const L = P[p.id].admittedFake.split('\n'); await say('', L[0], true); f.group.visible = true; view([0, 1.55, 1.75], [0, 1.58, 0], 38, { k: .5, par: .6 }); await tween(1.4, k => { R0.cand = 1 - .97 * k; }); await sleep(500);
-    SFX.sting(); const z = f.group.position.z; f.U.uFake.value = 1; tween(.22, k => { f.group.position.z = z + 1.3 * k; }); tween(.25, k => { post.U.red.value = k; R0.face.intensity = 9 * k; }); post.U.glitch.value = 1; shake = .06; tween(1.1, k => post.U.glitch.value = 1 - k); view([0, 1.7, 1.12], [0, 1.66, 0], 38, { k: 4, par: .5 }); await sleep(1100); await say('', L.slice(1).join('\n') || L[0], true); hideDialog(); SFX.jolt(); await fade(1, .12); post.U.red.value = 0; R0.cand = 1; await sleep(700);
-  }
-  await loadHall(inF, inR);
+  $('hud').classList.remove('on'); await fade(1, .3); await narrate(['五個人都來過了。\n你閂上門，吹熄了大堂的燈。', '三更。']); const F = fakesIn(G), guest = here(G).filter(p => P[p.id].kind === 'guest');
+  if (F.length * 2 > here(G).length + 1) { await scare(rnd(F)); return true; }
+  let took = null; for (const f of F) if (Math.random() < .25 && !took) { const v = guest.filter(p => !p.fake); if (v.length) { took = rnd(v); makeFake(took); took.swap = G.day + 1; } }
+  if (took) { SFX.sting(); await narrate(['三更時分，走廊上傳來拖行的聲音。\n有扇門開了，又關上。', '之後，什麼聲音也沒有了。']); } else if (guest.length) { const w = rnd(guest); await narrate([rnd(w.id === 'yagu' ? S.mute.nightQuiet : S.nightEvents).replace(/\{n\}/g, P[w.id].name)]); } else await narrate(['這一夜，歸雁樓很安靜。\n只有雨聲。']);
+  G.dreamt ||= []; const pool = guest.filter(p => !G.dreamt.includes(p.id)).flatMap(p => p.fake ? [p, p, p] : [p]); if (pool.length && Math.random() < (F.length ? .8 : .4)) { const p = rnd(pool); G.dreamt.push(p.id); await narrate(['你睡著了。\n你做了一個夢。']); await scare(p); await narrate(['你猛地驚醒，渾身是汗。\n窗外只有雨聲。……只是夢吧？']); }
+  return false;
 }
-async function loadHall(inF, inR) {
-  clearFigs(); const H = st.hall, sp = [[-.62, -.6, .05], [1.5, -2.6, -.2], [-2.6, -3.4, .25], [.45, -5.4, 0], [-1.35, -6.6, .1]]; const l = [...inR, ...inF]; for (let i = 0; i < l.length; i++) { const p = l[i], f = put(H.sc, place(await loadFigure(p.id, P[p.id]), sp[i][0], sp[i][1])); f.group.rotation.y = sp[i][2]; f.setFull(true); f.group.position.y = 0; f.U.uFoot.value = 0; if (p.fake) f.U.uFake.value = 1; }
-  H.dim = inF.length ? .5 : 1; cur = H; view([.6, 1.8, 4], [-.2, 1.05, -5], 46, { cut: 1, par: 1.6 }); SFX.setAmbience('indoor'); await fade(0, 1.2); view([.25, 1.7, 2.7], [-.1, .95, -5], 46, { k: .35, par: 1.6 });
-  await say('', !l.length ? '大堂裡一個人也沒有。\n雨聲比昨天更大了。' : inF.length ? '天還沒亮，大堂裡已經站滿了人。\n有人在笑。' : '天亮了。客人都還在。\n你數了兩遍，一個也沒有多，一個也沒有少。', true); hideDialog();
-  const good = G.g.filter(p => p.in !== p.fake).length, dead = G.g.filter(p => !p.in && !p.fake).length, tn = { eye: '眼睛', hand: '雙手', doc: '路引' };
-  $('panel-in').classList.remove('lock'); await panel(`<h2>${inF.length ? '樓裡混進了畫皮' : dead ? '樓裡平安，門外有人沒等到天亮' : '一夜平安'}</h2><p>五個人，你看對了 ${good} 個。</p><div class="res">${G.g.map(p => `<div class="${p.in !== p.fake ? 'k' : 'x'}"><b>${esc(P[p.id].name)}</b><i>${p.fake ? `畫皮，破綻在${tn[p.tell]}` : '活人'}</i><em>${p.in ? '開門' : '拒絕'}</em><p>${esc(p.in ? (p.fake ? '你讓牠進了門。' : '在樓裡睡了一夜。') : p.fake ? P[p.id].refusedFake : P[p.id].refusedReal)}</p></div>`).join('')}</div><div class="row"><button data-x>看完了</button></div>`, 'wide lock');
-  acts([{ t: '再守一夜', c: 'yes', f: async () => { hideDialog(); await fade(1, .6); night(); } }, { t: '回主畫面', f: async () => { hideDialog(); await cut(title); } }]); $('dialog').classList.add('on'); $('who').textContent = ''; $('text').textContent = ''; $('dialog').classList.add('bare');
+async function scare(p) {
+  const f = await loadFigure(p.id, P[p.id]), R0 = st.room; clearFigs(); put(R0.sc, place(f, 0, -1.6)); f.U.uSelf.value = .05; f.group.position.y -= f.eyeY - 1.87; f.group.position.x -= f.eyeX; R0.cand = 1; R0.face.intensity = 0; R0.back.intensity = 5; f.group.visible = false; cur = R0; view([.25, 1.5, 2.9], [-.25, 1.5, 0], 38, { cut: 1, par: .7 }); SFX.setAmbience('quiet'); auto.hold(2); await fade(0, 1.4);
+  const L = P[p.id].admittedFake.split('\n'); await say('', L[0], true); f.group.visible = true; view([0, 1.55, 1.75], [0, 1.58, 0], 38, { k: .5, par: .6 }); await tween(1.4, k => { R0.cand = 1 - .97 * k; }); await sleep(500);
+  SFX.sting(); const z = f.group.position.z; f.U.uFake.value = 1; tween(.22, k => { f.group.position.z = z + 1.3 * k; }); tween(.25, k => { post.U.red.value = k; R0.face.intensity = 9 * k; }); post.U.glitch.value = 1; shake = .06; tween(1.1, k => post.U.glitch.value = 1 - k); view([0, 1.7, 1.12], [0, 1.66, 0], 38, { k: 4, par: .5 }); await sleep(1100); await say('', L.slice(1).join('\n') || L[0], true); hideDialog(); SFX.jolt(); await fade(1, .12); post.U.red.value = 0; R0.cand = 1; await sleep(700); clearFigs();
 }
+// 清晨：柴房、門外的人、房錢
+function dawn() {
+  const pg = ['雞鳴。\n灶房的火生起來了，天亮了。'], n = p => P[p.id].name; for (const p of Object.values(G.ppl)) if (p.st === 'locked' && p.known) { p.st = 'taken'; G.coins += 150; pg.push(`縣衙一早來了人，把柴房裡的那張皮領走了。\n捕快留下賞銀 150 文，沒有多看一眼。`); }
+  const out = G.g.filter(p => p.st === 'refused'); for (let i = 0; i < out.length; i += 2) pg.push(out.slice(i, i + 2).map(p => `昨夜被你擋在門外的${n(p)}——\n${p.fake ? P[p.id].refusedFake : P[p.id].refusedReal}`).join('\n\n'));
+  let cash = 0, paper = 0, k = 0; const say = [], lab = []; G.paid ||= {}; for (const p of here(G)) { if (P[p.id].kind !== 'guest') continue; const w = S.pay[p.id]; if (!w) { k++; p.fake ? paper += 80 : cash += 80; } else if (p.fake && w.fakeText) { say.push(w.fakeText.replace(/\{n\}/g, n(p))); note(p, w.fakeText.replace(/\{n\}/g, n(p))); } else if (!G.paid[p.id]) { G.paid[p.id] = 1; say.push(w.text.replace(/\{n\}/g, n(p)).replace(/（糧食 \+\d）/, '')); } else lab.push(n(p)); }
+  if (lab.length) say.push(S.payRepeat.labor.replace('{l}', lab.join('、'))); for (let i = 0; i < say.length; i += 3) pg.push(say.slice(i, i + 3).join('\n')); G.coins += cash;
+  pg.push((k ? `你在櫃台點收昨夜的房錢：${k} 位客人，共 ${cash + paper} 文。` + (paper ? `\n可是有 ${paper} 文……摸起來是紙做的。\n樓裡有人付的是冥錢。` : '\n每一枚都是真銅錢。') : '昨夜沒有付現錢的客人。') + `\n你手上還有 ${G.coins} 文。`); return pg;
+}
+async function ending(lost) {
+  store('louke3d_save', ''); const all = G.order.flat().map(id => G.ppl[id]).filter(p => p.night), F = fakesIn(G), l = (F.length ? [...shuffle([...F]), ...shuffle(here(G).filter(p => !p.fake))] : shuffle(here(G))).slice(0, 5); await fade(1, .5); await loadHall(l, lost || F.length);
+  await say('', lost ? '樓裡的畫皮多過了活人。牠們不再假裝了。' : F.length ? '第三天的黃昏，大堂裡站滿了人。\n有人在笑。' : '第三天的黃昏，雨停了一會兒。\n你數了兩遍，一個也沒有多，一個也沒有少。', true); hideDialog();
+  const ok = p => p.fake ? !isIn(p) : ['in'].includes(p.st), tn = { eye: '破綻在眼睛', hand: '破綻在雙手', doc: '破綻在路引' }, fate = { in: '留在樓裡', refused: '擋在門外', expelled: '被你趕走', locked: '關在柴房', taken: '縣衙領走' }, good = all.filter(ok).length;
+  await panel(`<h2>${lost ? '屠　樓' : F.length ? `樓裡還有 ${F.length} 張畫皮` : '歸雁樓守住了'}</h2><p>${lost ? '那一夜，歸雁樓裡沒有一個人活到天亮，包括你。<br>' : ''}${all.length} 個人叩過門，你看對了 ${good} 個。</p><div class="res">${all.map(p => `<div class="${ok(p) ? 'k' : 'x'}"><b>${esc(P[p.id].name)}</b><i>${p.fake ? '畫皮，' + (p.swap ? `第${N3[p.swap - 1]}夜在樓裡被換掉` : tn[p.tell] || '三端破綻都沒有露') : '活人'}</i><em>${fate[p.st]}</em></div>`).join('')}</div><div class="row"><button data-x>看完了</button></div>`, 'wide lock');
+  acts([{ t: '重新開門', c: 'yes', f: async () => { hideDialog(); await fade(1, .6); play(newGame()); } }, { t: '回主畫面', f: async () => { hideDialog(); await cut(title); } }]); $('dialog').classList.add('on', 'bare'); $('who').textContent = $('text').textContent = '';
+}
+async function loadHall(l, dark) {
+  clearFigs(); const H = st.hall, sp = [[-.62, -.6, .05], [1.5, -2.6, -.2], [-2.6, -3.4, .25], [.45, -5.4, 0], [-1.35, -6.6, .1]]; H.setDay(0); for (let i = 0; i < l.length; i++) { const p = l[i], f = put(H.sc, place(await loadFigure(p.id, P[p.id]), sp[i][0], sp[i][1])); f.group.rotation.y = sp[i][2]; f.setFull(true); f.group.position.y = 0; f.U.uFoot.value = 0; if (p.fake) f.U.uFake.value = 1; }
+  H.dim = dark ? .5 : 1; cur = H; view([.6, 1.8, 3.5], [-.2, 1.05, -5], 46, { cut: 1, par: 1.6 }); SFX.setAmbience('indoor'); auto.hold(2); await fade(0, 1.2); view([.25, 1.7, 2.7], [-.1, .95, -5], 46, { k: .35, par: 1.6 });
+}
+const day = makeDay({ P, $, st, view, C, cp, cl, cam, tw, say, acts, sleep, SFX, toast, post, esc, narrate, panel, hideDialog, fade, tween, put, clearFigs, place, loadFigure, seats: W.STATIONS.filter(p => p.k === 'seat'), setCur: s => cur = s, hold: s => auto.hold(s), drop: f => { figs = figs.filter(x => x !== f); }, jolt() { post.U.glitch.value = 1; shake = .05; tween(1, k => post.U.glitch.value = 1 - k); post.U.red.value = .8; tween(1.4, k => post.U.red.value = .8 * (1 - k)); }, crowd: () => ({ low: 5, mid: 6, high: 7, ultra: 8 })[qk], texCap: () => ({ low: 768, mid: 1024, high: 1536, ultra: 2048 })[qk] });
 
 // ---------- 角色模型 ----------
 let gal = null; const ids = Object.keys(P), NEW = ids.filter(id => ACTORS[id]), anyFig = id => ACTORS[id] ? loadActor(id) : loadFigure(id, P[id]);   // NEW：已有全新建模的角色，展示頁編號 -9、-10…
@@ -165,7 +208,7 @@ $('g-body').onclick = () => { const f = gal.f; gal.full = !f.full; if (!f.setFul
 $('g-walk').onclick = () => { const f = gal.f; if (!f.full) $('g-body').click(); f.walk = f.walk ? 0 : .8; $('g-walk').textContent = f.walk ? '停下' : '原地走路'; };
 // 大堂試走：從目前看的角色開始，兩人一組輪流從堂底走到門口
 let strollOn = 0; async function stroll() {
-  const tk = ++strollOn; let at = gal?.i ?? 3, last = at; const pair = async n => { const l = [ids[n % ids.length], ids[(n + 1) % ids.length]], fs = []; for (const id of l) fs.push(await anyFig(id)); clearFigs(); for (const f of fs) { put(st.hall.sc, f); f.setFull(true); f.glow?.(1.9); f.group.position.set(-.62, 0, -40); } last = n % ids.length; }; $('gal').classList.remove('on'); await cut(async () => { gal.f?.reset(); gal = null; await pair(at); st.hall.dim = 1; cur = st.hall; view([.55, 1.45, 2.9], [-.45, .95, -4], 42, { cut: 1, par: 2 }); SFX.setAmbience('indoor'); });
+  const tk = ++strollOn; let at = gal?.i ?? 3, last = at; const pair = async n => { const l = [ids[n % ids.length], ids[(n + 1) % ids.length]], fs = []; for (const id of l) fs.push(await anyFig(id)); clearFigs(); for (const f of fs) { put(st.hall.sc, f); f.setFull(true); f.glow?.(1.9); f.group.position.set(-.62, 0, -40); } last = n % ids.length; }; $('gal').classList.remove('on'); await cut(async () => { gal.f?.reset(); gal = null; await pair(at); st.hall.setDay(0); st.hall.dim = 1; cur = st.hall; view([.55, 1.45, 2.9], [-.45, .95, -4], 42, { cut: 1, par: 2 }); SFX.setAmbience('indoor'); });
   acts([{ t: '回角色模型', f: async () => { strollOn++; hideDialog(); await cut(() => { clearFigs(); return gallery(NEW.includes(ids[last]) ? -9 - NEW.indexOf(ids[last]) : last); }); } }]); $('dialog').classList.add('on', 'bare');
   const go1 = async (f, x0, z0, x1, z1, wait) => { f.group.position.set(x0, 0, z0); f.walk = 0; await sleep(wait); const D = Math.hypot(x1 - x0, z1 - z0), v = .8, yaw = Math.atan2(x1 - x0, z1 - z0); f.group.rotation.y = yaw; let d = 0; f.walk = v; await new Promise(r => { const g = dt => { d += dt * v * f.wk; const k = Math.min(1, d / D); f.group.position.set(x0 + (x1 - x0) * k, 0, z0 + (z1 - z0) * k); if (k >= 1 || tk !== strollOn) { tw.delete(g); r(); } }; tw.add(g); }); f.walk = 0; if (tk === strollOn) await tween(.8, k => { f.group.rotation.y = yaw * (1 - k) + (x1 > -.5 ? .1 : .2) * k; }); };
   while (tk === strollOn) { const [a, b] = figs; if (!b) break; b.group.position.z = -40; await Promise.all([go1(a, -.75, -9.5, -.2, -.55, 300), go1(b, -.7, -10.5, -.95, -.95, 900)]); await sleep(5000); if (tk !== strollOn) break; await fade(1, .5); at += 2; await pair(at); if (tk !== strollOn) break; await fade(0, .6); }
@@ -173,5 +216,5 @@ let strollOn = 0; async function stroll() {
 $('g-hall').onclick = stroll;
 $('g-back').onclick = () => cut(() => { gal.f?.reset(); gal = null; $('gal').classList.remove('on'); return title(); });
 
-window.__lk = { stroll, get gal() { return gal; }, st, view, V, post, setQ, title, night, gallery, showFig, loadFigure, place, put, clearFigs, P, lamp, get G() { return G; }, set cur(v) { cur = v; }, C, rend, loadHall, deep, setG(g) { G = g; } };
+window.__lk = { stroll, get gal() { return gal; }, st, view, V, post, setQ, title, night, play, newGame, ending, day, auto, scare, get cam() { return cam; }, get figs() { return figs; }, gallery, showFig, loadFigure, place, put, clearFigs, P, lamp, get G() { return G; }, set cur(v) { cur = v; }, C, rend, loadHall, deep, get q() { return [qm, qk, scale]; }, setG(g) { G = window.__G = g; } };
 boot().catch(e => { console.error(e); $('load-t').textContent = '載入失敗：' + e.message + '。請重新整理再試一次。'; });
