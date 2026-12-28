@@ -3,7 +3,7 @@ from body import *
 import body,os
 from types import SimpleNamespace
 K=SimpleNamespace(eye=(.0407,.7917),lidw=.0245,lidh=.0125)
-ART=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../art/')
+ART=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../art/')
 col=lambda *c:np.float32(c)[::-1]/255      # 寫 RGB，存 BGR
 def sample(im,X,Y):
     n=len(X); r=-(-n//4096); pad=lambda v:np.resize(np.r_[v.astype(np.float32),np.zeros(r*4096-n,np.float32)],(r,4096)); return cv2.remap(im,pad(X),pad(Y),cv2.INTER_LINEAR).reshape(r*4096,-1)[:n]

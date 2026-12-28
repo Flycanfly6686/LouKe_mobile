@@ -1,4 +1,4 @@
-# 畫皮的臉：把畫皮原畫（art/ID_f.webp）依五官位置對齊到該角色的 3D 臉型 → models/fake/ID.webp，對位資料 → models/fake/ID.json
+# 畫皮的臉：把畫皮原畫（tools/art/ID_f.webp）依五官位置對齊到該角色的 3D 臉型 → models/fake/ID.webp，對位資料 → models/fake/ID.json
 # 用法：python fake.py 角色 [預覽.png]
 import sys,json,os; CHAR=sys.argv[1]
 import importlib,importlib.util,gown_paint as GP

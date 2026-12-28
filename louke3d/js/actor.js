@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { readLods, addLods } from './lod.js';
-import { uniforms, patch, loadFake, attach } from './fake.js';
+import { uniforms, patch, loadFake, attach, FIT } from './fake.js';
 
 // 已有全新建模的角色：pace 走路動作本身的前進速度（公尺／秒）、eye 眼睛高度（由上往下）、bow 行禮的名稱、skin 膚色亮度、rim 膚色邊光、lit 衣服受場景燈光的比例、tint 衣服自發光的偏色（調色會把褐色推得很橘，先往冷色拉一點）
 export const ACTORS = {
@@ -50,7 +50,7 @@ const wp = new THREE.Vector3(), QA = new THREE.Quaternion(), QB = new THREE.Quat
 // 走路用的替代動作（端著盤子、扛著鹽、提著燈……）與它的步速
 export const GAIT = { afu: { carry: .62 }, he: { swalk: .39 }, qian: { lwalk: .29 }, zhou: { haul: .47 } };
 async function build(id, cap) {
-  const lodp = readLods(id).catch(() => null), g = await new GLTFLoader().register(texPlugin(cap)).loadAsync(`models/${id}.glb`), group = new THREE.Group(), body = g.scene, mats = [], meshes = [], U = {}, FU = uniforms(); let tris = 0;
+  const lodp = readLods(id).catch(() => null), g = await new GLTFLoader().register(texPlugin(cap)).loadAsync(`models/${id}.glb`), group = new THREE.Group(), body = g.scene, mats = [], meshes = [], U = {}, FU = uniforms(), fit = FIT[id]; FU.uS.value.set(fit[0], fit[1], fit[2], fit[3]); FU.uGe.value.set(fit[4], fit[5]); let tris = 0;
   group.add(body); for (const k of ['uFake', 'uWire', 'uFoot', 'uSelf']) U[k] = { value: 0 };
   body.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = cap === 0; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .8, 0), 1.7); tris += o.geometry.index.count / 3; meshes.push(o); mats.push(o.material); o.material.emissiveMap = o.material.map; key(o.material, o.material.name === 'skin' ? ACTORS[id].skin : 1, o.material.name === 'skin' ? ACTORS[id].rim : 1, FU, id); if (o.material.name === 'skin') o.material.color.setRGB(.7, .55, .42); else o.material.color.setRGB(...ACTORS[id].lit); } });
   const lodx = await lodp; for (const m of meshes) {
@@ -62,10 +62,13 @@ async function build(id, cap) {
   const mix = new THREE.AnimationMixer(body), acts = Object.fromEntries(g.animations.map(c => [c.name, mix.clipAction(c)])), v = new THREE.Vector3(); let now = null, walk = 0;
   const B = n => body.getObjectByName(n), hd = B('head'), nk = B('neck'), chain = []; for (let b = nk.parent; b?.isBone; b = b.parent) chain.unshift(b);
   // 在角色自己的座標系裡，把脖子和頭多轉一點（yaw 左右、pitch 上下）
+  const lids = ['lidL', 'lidR'].map(B).filter(Boolean).map(b => [b, b.position.clone()]);
   const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(); let turned = false; const turn = (b, up, y, p) => { QB.setFromEuler(EE.set(p, y, 0, 'YXZ')); QC.copy(up).invert(); b.quaternion.premultiply(up).premultiply(QB).premultiply(QC); };
   const a = {
     group, U, tris, moves: g.animations.map(c => [c.name, c.name === 'bow' ? ACTORS[id].bow : LABEL[c.name] ?? c.name]), actor: true, id, solid: cap === 0, look: null, lookMax: 1.05, ly: 0, lp: 0, low: { len: .6 }, full: true, scale: .95, wk: 1, meta: { w: 1, h: 1.6, eyes: [[.5, ACTORS[id].eye]] }, bones,
     skinLight: ACTORS[id].skin, fullCount: m => m.userData.full, addClip(c) { acts[c.name] = mix.clipAction(c); if (c.once) { acts[c.name].setLoop(THREE.LoopOnce); acts[c.name].clampWhenFinished = true; } },
+    // 燈火照眼睛：k 強度、rgb 顏色、mode 0 泛赤／1 豎瞳／2 全白。亮著的時候不眨眼
+    eyes(k, rgb, mode) { if (rgb) FU.uGl.value.set(...rgb, k); else FU.uGl.value.w = k; if (mode !== undefined) FU.uGm.value = mode; },
     // 畫皮的臉和動作：第一次用到才下載
     async fake() { if (a.fk) return a.fk; const D = await loadFake(id), sk = meshes.find(m => m.material.name === 'skin'); return a.fk ??= attach(a, D, { body, skin: sk, U: FU, skel: sk.skeleton, bone: n => body.getObjectByName(n) }); }, fk: null,
     play(n, fade = .28) { if (now === n || !acts[n]) return; const next = acts[n].reset(); next.timeScale = 1; next.play(); if (now) next.crossFadeFrom(acts[now], fade, false); now = n; },
@@ -76,11 +79,11 @@ async function build(id, cap) {
     shadow(on) { for (const m of meshes) m.castShadow = on; },
     headAt(o) { group.updateMatrixWorld(true); return hd.getWorldPosition(o).setY(o.y + .075); },
     skeleton(on) { lines.visible = on; for (const m of mats) { m.transparent = on; m.opacity = on ? .45 : 1; m.needsUpdate = true; } },
-    reset() { mix.stopAllAction(); now = null; walk = 0; a.play('idle', 0); a.look = null; a.ly = a.lp = 0; a.lookMax = 1.05; a.shadow(true); group.visible = true; a.fk?.reset(); a.skeleton(false); U.uWire.value = 0; body.rotation.set(0, 0, 0); },
+    reset() { mix.stopAllAction(); now = null; walk = 0; a.play('idle', 0); a.look = null; a.ly = a.lp = 0; a.lookMax = 1.05; a.shadow(true); a.eyes(0); group.visible = true; a.fk?.reset(); a.skeleton(false); U.uWire.value = 0; body.rotation.set(0, 0, 0); },
     setFull: () => true, setHeight() {},
     dispose() { mix.stopAllAction(); lg.dispose(); lines.material.dispose(); body.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.skeleton?.dispose(); } }); for (const m of mats) { m.map?.dispose(); m.normalMap?.dispose(); m.roughnessMap?.dispose(); m.dispose(); } },
     glow(k) { const c = ACTORS[id].tint; for (const m of mats) if (c && m.name !== 'skin') m.emissive?.setRGB(c[0] * k, c[1] * k, c[2] * k); else m.emissive?.setScalar(k); },
-    update(T, dt) { if (turned) { nk.quaternion.copy(q0); hd.quaternion.copy(q1); } mix.update(dt); q0.copy(nk.quaternion); q1.copy(hd.quaternion); turned = false;   // 動作沒變的骨頭，mixer 不會重寫，所以加上去的轉頭要先還原
+    update(T, dt) { if (turned) { nk.quaternion.copy(q0); hd.quaternion.copy(q1); } mix.update(dt); if (FU.uGl.value.w > .02) for (const [b, p] of lids) b.position.copy(p); q0.copy(nk.quaternion); q1.copy(hd.quaternion); turned = false;   // 動作沒變的骨頭，mixer 不會重寫，所以加上去的轉頭要先還原
       let ty = 0, tp = 0; if (a.look) { group.worldToLocal(v.copy(a.look)); const h = Math.hypot(v.x, v.z), y = Math.atan2(v.x, v.z); if (Math.abs(y) < a.lookMax + .9 && h > .2) { ty = Math.max(-a.lookMax, Math.min(a.lookMax, y)); tp = Math.max(-.35, Math.min(.35, Math.atan2(hd.matrixWorld.elements[13] + .07 - v.y, h) * .7)); } }
       const k = 1 - Math.exp(-dt * (a.lookK ?? 5)); a.ly += (ty - a.ly) * k; a.lp += (tp - a.lp) * k;
       if (Math.abs(a.ly) + Math.abs(a.lp) > .004) { turned = true; QA.identity(); for (const b of chain) QA.multiply(b.quaternion); turn(nk, QA, a.ly * .4, a.lp * .4); QA.multiply(nk.quaternion); turn(hd, QA, a.ly * .6, a.lp * .6); }

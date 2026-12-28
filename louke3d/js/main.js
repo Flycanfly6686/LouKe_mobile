@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import D from './data.js';
-import { loadFigure, loadHands } from './figure.js';
+import { loadHands } from './hands.js';
 import { loadActor, ACTORS, LOD } from './actor.js';
 import { AutoQ, LADDER } from './autoq.js';
 import { makeDay, makeFake, fakesIn, here, isIn, note } from './day.js';
@@ -30,7 +30,7 @@ function useQ(k, sc = 1) { const same = k === qk && st.hall && useQ.on; qk = k; 
 // ---------- 鏡頭 ----------
 const C = { p: new THREE.Vector3(0, 1.5, .85), l: new THREE.Vector3(0, 1.5, -1.45), f: 36.1, sway: 1, par: 1, k: 2.2 }, cp = C.p.clone(), cl = C.l.clone(); let cf = 36.1;
 const view = (p, l, f = 36.1, o = {}) => { C.p.set(...p); C.l.set(...l); C.f = f; Object.assign(C, { sway: 1, par: 1, k: 2.2 }, o); if (o.cut) { cp.copy(C.p); cl.copy(C.l); cf = f; } };
-const V = { door: (o) => view([0, 1.5, .85], [0, 1.5, -1.45], 36.1, o), shut: (o) => view([0, 1.45, 3.1], [0, 1.5, 0], 40, o) };
+const OUT = -1.45, V = { guest: (p, o) => view([0, Math.max(1.18, p.h + .03), .42], [0, p.h - .30, OUT], 36.1, o), door: (o) => view([0, 1.5, .85], [0, 1.5, -1.45], 36.1, o), shut: (o) => view([0, 1.45, 3.1], [0, 1.5, 0], 40, o) };
 const ms = { x: 0, y: 0, tx: 0, ty: 0 }; addEventListener('pointermove', e => { ms.tx = e.clientX / innerWidth * 2 - 1; ms.ty = 1 - e.clientY / innerHeight * 2; });
 let shake = 0;
 
@@ -66,25 +66,25 @@ function closePanel() { if (!$('panel').classList.contains('on') || $('panel-in'
 $('panel').addEventListener('click', e => { if (e.target.id === 'panel' || e.target.closest('[data-x]')) { if (e.target.closest('[data-x]')) $('panel-in').classList.remove('lock'); closePanel(); } });
 
 // ---------- 載入 ----------
-const ph = 1.5 / 720; // 原作畫面 720px ＝ 門前 1.5 公尺
-function place(f, x = null, z = -1.45) { const [s, px, py] = f.meta.fit, H = f.meta.h * s * ph; f.setHeight(H); f.top = 2.25 - py * ph; f.group.position.set(x ?? (px + f.meta.w * s / 2 - 640) * ph, f.top - H, z); f.eyeY = f.top - f.meta.eyes[0][1] * H; f.eyeX = f.group.position.x + ((f.meta.eyes[0][0] + f.meta.eyes[1][0]) / 2 - .5) * H * f.meta.w / f.meta.h; return f; }
 function put(sc, f) { f.reset(); sc.add(f.group); figs.push(f); return f; }
 const clearFigs = () => { figs.forEach(f => f.group.removeFromParent()); figs = []; };
 const bar = (k, t) => { $('bar').style.width = k * 100 + '%'; if (t) $('load-t').textContent = t; };
 
+const texCap = () => ({ low: 768, mid: 1024, high: 1536, ultra: 2048 })[qk];
 let M; async function boot() {
   try { await Promise.race([document.fonts.load('40px "LXGW WenKai TC"', '歸雁樓客棧茶酒當'), sleep(2500)]); } catch { }
   const step = async (k, t, f) => { bar(k, t); await sleep(30); return f(); };
   await step(.08, '刻木紋、鋪石板', () => { M = W.makeMats(true); }); await step(.35, '搭起霜渡鎮長街', () => { st.street = W.makeStreet(M, Q[qk]); }); await step(.55, '佈置歸雁樓大堂', () => { st.hall = W.makeHall(M, Q[qk]); }); await step(.7, '糊上窗紙', () => { st.room = W.makeRoom(M, Q[qk]); st.stage = W.makeStage(M, Q[qk]); st.hands = handsScene(); });
   lampL = new THREE.PointLight(0xffa04a, 0, 5, 1.6); st.street.sc.add(lampL); lampM = W.handLantern(M); st.street.sc.add(lampM); const inn = new THREE.PointLight(0xffa858, 7, 7, 1.6); inn.position.set(.9, 2, 2.3); st.street.inn = inn; st.street.sc.add(inn);
-  await step(.8, '老周正走在路上', () => loadFigure('zhou', P.zhou)); resize(); useQ(qk, qm === 'auto' ? LADDER[auto.i][1] : 1); auto.hold(4); bar(1, ''); await title(); $('load').classList.add('off'); requestAnimationFrame(frame);
+  await step(.8, '老周正走在路上', () => zhou0()); resize(); useQ(qk, qm === 'auto' ? LADDER[auto.i][1] : 1); auto.hold(4); bar(1, ''); await title(); $('load').classList.add('off'); requestAnimationFrame(frame);
 }
 function handsScene() { const sc = new THREE.Scene(); sc.background = new THREE.Color(0x010403); const h = new THREE.HemisphereLight(0x8fe8d2, 0x0a2622, .75), l = new THREE.SpotLight(0xe9fff8, 9, 8, .75, .9, 1.4); l.castShadow = true; l.shadow.mapSize.setScalar(2048); l.shadow.bias = -.003; sc.add(h, l, l.target); return { sc, l, tick() { l.position.set(ms.x * 1.5, 1 + ms.y * .9, 1.75); l.target.position.set(ms.x * .5, ms.y * .35 - .2, 0); } }; }
 
+const zhou0 = async () => { const a = await loadActor('zhou', texCap()); try { await a.fake(); } catch (e) { console.error(e); } return a; };
 // ---------- 主畫面 ----------
 async function title() {
   day.stop(); const sv = loadSave(); $('b-cont').hidden = !sv; if (sv) $('b-cont').textContent = `繼續（第${N3[sv.phase === 'day' ? sv.day - 1 : sv.day]}${sv.phase === 'day' ? '天' : '夜'}）`;
-  clearFigs(); lampOn = 0; post.U.red.value = 0; post.U.glitch.value = 0; const f = put(st.street.sc, place(await loadFigure('zhou', P.zhou), -.52, -1.5)); f.U.uFake.value = 1; st.street.setDoor(1); cur = st.street; view([.12, 1.52, .75], [.12, 1.52, -1.45], 36, { cut: 1 }); $('title').classList.add('on'); $('hud').classList.remove('on'); SFX.setAmbience('title');
+  clearFigs(); lampOn = 0; post.U.red.value = 0; post.U.glitch.value = 0; const a = put(st.street.sc, await zhou0()); a.fk?.set(1); a.group.position.set(-.34, 0, -1.45); a.group.rotation.y = .1; a.glow(1.7); a.play(a.fk ? 'lurk' : 'idle', 0); a.update(0, .5); a.look = cp; const h = a.headAt(new THREE.Vector3()).y; st.street.setDoor(1); cur = st.street; view([.06, h + .02, -.20], [.06, h - .10, -1.45], 36, { cut: 1 }); $('title').classList.add('on'); $('hud').classList.remove('on'); SFX.setAmbience('title');
 }
 $('b-start').onclick = async () => { SFX.init(); $('title').classList.remove('on'); await fade(1, .7); await play(newGame()); };
 $('b-cont').onclick = async () => { const g = loadSave(); if (!g) return; SFX.init(); $('title').classList.remove('on'); await fade(1, .7); await play(g); };
@@ -120,37 +120,39 @@ async function night() {
   const n = G.day, ids = G.order[n], nf = Math.random() < .5 ? 2 : 3, fk = shuffle([...ids]).slice(0, nf); Object.assign(G, { oil: 2, salt: 2, tells: { eye: rnd(D.tells.eye), hand: rnd(D.tells.hand), doc: rnd(D.tells.doc) } });
   G.g = ids.map(id => Object.assign(G.ppl[id], person(id), { night: n + 1, asked: new Set() })); const k = shuffle(['eye', 'hand', 'doc']), sly = Math.random() < [.5, .6, .7][n] ? fk[0] : null;   // sly：三端破綻都不顯的，只能靠鹽茶、問話和白天慢慢看
   for (const id of fk) { const p = G.ppl[id]; let t = null; if (id !== sly) { t = k.pop(); if (P[id].blind && t === 'eye') { t = k.pop() || 'doc'; k.push('eye'); } } makeFake(p, t); }
-  const load = Promise.all(ids.map(i => loadFigure(i, P[i]))); load.catch(() => { }); SFX.setAmbience('quiet'); SFX.setUnease(0); clearFigs(); st.street.setDoor(0); cur = st.street; V.shut({ cut: 1 }); $('hud').classList.remove('on');
+  (async () => { for (const i of ids) try { await loadActor(i, texCap()); } catch { } })();   // 一位一位先下載；真的要用時還沒好，叩門前會等 SFX.setAmbience('quiet'); SFX.setUnease(0); clearFigs(); st.street.setDoor(0); cur = st.street; V.shut({ cut: 1 }); $('hud').classList.remove('on');
   await narrate(n ? [`${today()}。第${N3[n]}夜。\n雨還沒有停，門外又傳來了腳步聲。\n今夜，還有五個人要來。`] : [D.intro[0], D.intro[1], D.intro[2], '你是歸雁樓的掌櫃。\n接下來三夜，每夜有五個人叩門。\n放誰進來，由你決定。']); $('b-notice').textContent = '看告示'; $('b-dusk').hidden = true; hud(0); $('hud').classList.add('on');
-  await panel(noticeHtml(), 'paper'); try { await load; } catch { toast('有角色模型下載失敗，請檢查網路後重新整理。'); return; } SFX.setAmbience('outdoor'); auto.hold(2); await fade(0, 1);
+  await panel(noticeHtml(), 'paper'); SFX.setAmbience('outdoor'); auto.hold(2); await fade(0, 1);
   for (let i = 0; i < 5; i++) await knock(G.g[i], i);
 }
 const hud = i => { $('h-info').textContent = `第${N3[G.day]}夜　${i + 1}／5`; $('h-items').textContent = `燈油 ${G.oil}　鹽 ${G.salt}`; };
 async function knock(p, i) {
-  clearFigs(); const f = p.f = put(st.street.sc, place(await loadFigure(p.id, P[p.id]))); hud(i); st.street.setDoor(0); V.shut(); await sleep(900); SFX.knock(); for (const d of [0, 320, 320]) setTimeout(() => shake = .03, d); await say('', '叩、叩、叩。', true);
-  SFX.door(); V.door({ k: 1.7 }); await tween(1.3, k => st.street.setDoor(k)); const done = new Promise(r => p.done = r); door(p); say(P[p.id].name, P[p.id].knock); const open = await done; hideDialog(); lampOn = 0; f.U.uGlow.value = 0;
-  if (open) { await say('', `你拉開門閂。\n${P[p.id].name}跨過門檻，走進了歸雁樓。`, true); const z = f.group.position.z; tween(1.1, k => f.group.position.z = z + 1.25 * k); await fade(1, .9); }
-  else { SFX.door(); V.shut({ k: 1.6 }); await tween(.9, k => st.street.setDoor(1 - k)); await say('', '你沒有開門。\n門外靜了很久，腳步聲才慢慢遠去。', true); await fade(1, .5); }
-  hideDialog(); clearFigs(); st.street.setDoor(0); V.shut({ cut: 1 }); if (i < 4) { await sleep(350); await fade(0, .8); }
+  clearFigs(); hud(i); st.street.setDoor(0); V.shut(); let a, w = setTimeout(() => say('', '雨聲裡，有腳步聲慢慢靠近。'), 1200); for (;;) { try { a = await loadActor(p.id, texCap()); break; } catch (e) { console.error(e); clearTimeout(w); await new Promise(r => { say('', '角色模型下載失敗，請檢查網路。'); acts([{ t: '重新下載', f: () => { acts([]); r(); } }]); }); } } clearTimeout(w); hideDialog();
+  p.f = put(st.street.sc, a); a.group.position.set(0, 0, OUT); a.group.rotation.y = 0; a.glow(2.0); a.update(0, .5); p.h = a.headAt(new THREE.Vector3()).y; a.look = cp; a.lookMax = .9; auto.hold(1.5);
+  await sleep(900); SFX.knock(); for (const d of [0, 320, 320]) setTimeout(() => shake = .03, d); await say('', '叩、叩、叩。', true);
+  SFX.door(); V.guest(p, { k: 1.7 }); a.play('bow', 0); await tween(1.3, k => st.street.setDoor(k)); tween(Math.max(.3, a.len('bow') - 1.6), () => { }).then(() => { if (p.f === a && a.move === 'bow') a.play('idle', .5); }); const done = new Promise(r => p.done = r); door(p); say(P[p.id].name, P[p.id].knock); const open = await done; hideDialog(); lampOn = 0; a.eyes(0);
+  if (open) { view([.72, 1.5, 1.7], [-.1, 1.15, -1], 40, { k: 1.8 }); await say('', `你拉開門閂。\n${P[p.id].name}跨過門檻，走進了歸雁樓。`, true); hideDialog(); const v = Math.max(.6, ACTORS[p.id].pace * 1.35), D = 1.9; a.look = null; a.walk = v; await Promise.all([tween(D / v, k => { a.group.position.z = OUT + D * k; }, k => k), sleep(Math.max(300, D / v * 1000 - 900)).then(() => fade(1, .8))]); }
+  else { a.look = cp; SFX.door(); V.shut({ k: 1.6 }); await tween(.9, k => st.street.setDoor(1 - k)); await say('', '你沒有開門。\n門外靜了很久，腳步聲才慢慢遠去。', true); await fade(1, .5); }
+  p.f = null; hideDialog(); clearFigs(); a.reset(); st.street.setDoor(0); V.shut({ cut: 1 }); if (i < 4) { await sleep(350); await fade(0, .8); }
 }
 function door(p) {
   const n = P[p.id].name; acts([{ t: '查看路引', f: async () => { await panel(docHtml(p), 'paper'); } }, { t: '查看雙手', f: () => hands(p) }, { t: '問話', f: () => ask(p) },
-  p.lampUp ? { t: '放下燈', f: () => { p.lampUp = false; lampOn = 0; p.f.U.uGlow.value = 0; V.door(); door(p); } } : { t: p.lamp ? '再舉燈照臉' : `舉燈照臉（燈油 ${G.oil}）`, off: !p.lamp && !G.oil, f: () => lamp(p) }, { t: `奉鹽茶（鹽 ${G.salt}）`, off: p.salted || !G.salt, f: () => salt(p) },
+  p.lampUp ? { t: '放下燈', f: () => { p.lampUp = false; lampOn = 0; p.f.eyes(0); V.guest(p); door(p); } } : { t: p.lamp ? '再舉燈照臉' : `舉燈照臉（燈油 ${G.oil}）`, off: !p.lamp && !G.oil, f: () => lamp(p) }, { t: `奉鹽茶（鹽 ${G.salt}）`, off: p.salted || !G.salt, f: () => salt(p) },
   { t: '開門放行', c: 'yes', e: 1, f: () => sure(p, true) }, { t: '拒之門外', c: 'no', e: 1, f: () => sure(p, false) }]);
 }
 function sure(p, o) { acts([{ t: o ? `讓${P[p.id].name}進門` : `把${P[p.id].name}擋在門外`, c: o ? 'yes' : 'no', f: () => { p.in = o; p.st = o ? 'in' : 'refused'; p.lampUp = false; acts([]); p.done(o); } }, { t: '再想想', f: () => door(p) }]); say('', o ? '開了門，就不能反悔了。' : '雨很大。'); }
 async function lamp(p) {
-  const F = p.f, u = F.U; if (!p.lamp) { G.oil--; p.lamp = true; hud(G.g.indexOf(p)); } p.lampUp = true; SFX.lamp(); lampOn = 1; lampAt.set(F.eyeX, F.eyeY - .1, -.72); view([F.eyeX, F.eyeY - .08, -.22], [F.eyeX, F.eyeY - .17, -1.45], 36, { k: 2.4, par: .8 }); acts([]);
-  if (p.fake && p.tell === 'eye') { const t = G.tells.eye; u.uGlowC.value.setRGB(...t.color.map(c => (c / 255) ** 2.2)); u.uGlowM.value = { iris: 0, slit: 1, blank: 2 }[t.mode]; tween(1.6, k => u.uGlow.value = p.lampUp ? k : 0); }
+  const F = p.f; if (!p.lamp) { G.oil--; p.lamp = true; hud(G.g.indexOf(p)); } p.lampUp = true; SFX.lamp(); lampOn = 1; lampAt.set(0, p.h - .06, -.82); view([0, p.h + .02, -.42], [0, p.h - .15, OUT], 36, { k: 2.4, par: .8 }); acts([]);
+  if (p.fake && p.tell === 'eye') { const t = G.tells.eye, c = t.color.map(c => (c / 255) ** 2.2), m = { iris: 0, slit: 1, blank: 2 }[t.mode]; tween(1.6, k => F.eyes(p.lampUp ? k : 0, c, m)); }
   await say('', P[p.id].blind ? '你把油燈湊近。白紗遮著她的眼睛，什麼也照不出來。' : '你把油燈湊近，火光照亮了那張臉。（移動滑鼠可以移動燈火）'); door(p);
 }
 async function salt(p) { G.salt--; p.salted = true; hud(G.g.indexOf(p)); acts([]); await say('', '你遞出一碗鹽茶。', true); if (p.fake && Math.random() < .7) await say(P[p.id].name, rnd(['……不渴。', '（接過碗，沒有喝，又遞了回來。）', '茶涼了。我不喝涼的。'])); else await say(P[p.id].name, rnd(['（一口氣喝乾）呼……活過來了。', '多謝掌櫃，鹹了點，不過暖和。', '（小口小口喝完了）謝謝。'])); door(p); }
 function ask(p) { acts([...P[p.id].questions.map((q, i) => ({ t: q.q, off: p.asked.has(i), f: async () => { p.asked.add(i); acts([]); await say('掌櫃', q.q); await sleep(450); await say(P[p.id].name, p.fake ? q.fake : q.real); ask(p); } })), { t: '不問了', f: () => door(p) }]); }
 async function hands(p) {
-  acts([]); const d = P[p.id], mk = D.hand.marks[p.id], bad = p.fake && p.tell === 'hand', id = bad ? G.tells.hand.id : mk ? mk.img : 6, up = p.lampUp; p.lampUp = false; lampOn = 0; p.f.U.uGlow.value = 0; let m;
+  acts([]); const d = P[p.id], mk = D.hand.marks[p.id], bad = p.fake && p.tell === 'hand', id = bad ? G.tells.hand.id : mk ? mk.img : 6, up = p.lampUp; p.lampUp = false; lampOn = 0; p.f.eyes(0); let m;
   try { m = await loadHands(d.hands, id); } catch { toast('手部模型下載失敗，請再試一次。'); return door(p); }
   await cut(() => { st.hands.sc.add(m); cur = st.hands; view([0, -.24, 2.75], [0, -.24, 0], 42, { cut: 1, par: 2.2 }); }); say('', `${d.name}把雙手伸到門前，攤在雨裡給你看。`);
-  const back = { t: '收回目光', f: async () => { acts([]); await cut(() => { m.removeFromParent(); m.geometry.dispose(); m.material.map.dispose(); m.material.dispose(); cur = st.street; V.door({ cut: 1 }); }); door(p); say('', `${d.name}站在雨裡，等著你開口。`); } };
+  const back = { t: '收回目光', f: async () => { acts([]); await cut(() => { m.removeFromParent(); m.geometry.dispose(); m.material.map.dispose(); m.material.dispose(); cur = st.street; V.guest(p, { cut: 1 }); }); door(p); say('', `${d.name}站在雨裡，等著你開口。`); } };
   const show = () => acts([{ t: '問這雙手', off: p.handAsked, f: async () => { p.handAsked = true; acts([]); await say('掌櫃', '你的手怎麼了？'); await sleep(400); let t; if (mk && (!bad || G.tells.hand.id === mk.tell)) t = p.fake ? mk.fake : mk.real; else if (bad) t = (D.hand.excuseBy[p.id] || {})[id] || D.hand.excuse[id]; else t = rnd(D.hand.plain); await say(d.name, t.replace(/\{n\}/g, d.name)); show(); } }, back]); show();
 }
 // 三更：畫皮太多就屠樓（回傳 true）；否則可能換掉一個活人、可能做噩夢
@@ -186,36 +188,34 @@ async function loadHall(l, dark) {
   clearFigs(); const H = st.hall, sp = [[-.62, -.6, .05], [1.5, -2.6, -.2], [-2.6, -3.4, .25], [.45, -5.4, 0], [-1.35, -6.6, .1]]; H.setDay(0); for (let i = 0; i < l.length; i++) { const p = l[i], a = put(H.sc, await loadActor(p.id, day.texCap())); a.group.position.set(sp[i][0], 0, sp[i][1]); a.group.rotation.y = sp[i][2]; a.glow(dark ? 1.35 : 1.9); if (p.fake) { try { (await a.fake()).set(1); a.play('lurk', 0); a.look = cp; a.lookMax = 1.5; } catch (e) { console.error(e); } } a.update(0, Math.random() * 3); }
   H.dim = dark ? .5 : 1; cur = H; view([.6, 1.8, 3.5], [-.2, 1.05, -5], 46, { cut: 1, par: 1.6 }); SFX.setAmbience('indoor'); auto.hold(2); await fade(0, 1.2); view([.25, 1.7, 2.7], [-.1, .95, -5], 46, { k: .35, par: 1.6 });
 }
-const texCap = () => ({ low: 768, mid: 1024, high: 1536, ultra: 2048 })[qk], day = makeDay({ click, P, $, st, view, C, cp, cl, cam, tw, say, acts, sleep, SFX, toast, post, esc, narrate, panel, hideDialog, fade, tween, put, clearFigs, place, loadFigure, seats: W.STATIONS.filter(p => p.k === 'seat'), setCur: s => cur = s, hold: s => auto.hold(s), drop: f => { figs = figs.filter(x => x !== f); }, jolt(v = 1) { post.U.glitch.value = v; shake = .05 * v; tween(1, k => post.U.glitch.value = v * (1 - k)); if (v < 1) return; post.U.red.value = .8; tween(1.4, k => post.U.red.value = .8 * (1 - k)); }, crowd: () => ({ low: 5, mid: 6, high: 7, ultra: 8 })[qk], texCap }); day.texCap = texCap;
+const day = makeDay({ click, P, $, st, view, C, cp, cl, cam, tw, say, acts, sleep, SFX, toast, post, esc, narrate, panel, hideDialog, fade, tween, put, clearFigs, seats: W.STATIONS.filter(p => p.k === 'seat'), setCur: s => cur = s, hold: s => auto.hold(s), drop: f => { figs = figs.filter(x => x !== f); }, jolt(v = 1) { post.U.glitch.value = v; shake = .05 * v; tween(1, k => post.U.glitch.value = v * (1 - k)); if (v < 1) return; post.U.red.value = .8; tween(1.4, k => post.U.red.value = .8 * (1 - k)); }, crowd: () => ({ low: 5, mid: 6, high: 7, ultra: 8 })[qk], texCap }); day.texCap = texCap;
 
 // ---------- 角色模型 ----------
-let gal = null; const ids = Object.keys(P), NEW = ids.filter(id => ACTORS[id]), anyFig = id => ACTORS[id] ? loadActor(id) : loadFigure(id, P[id]);   // NEW：已有全新建模的角色，展示頁編號 -9、-10…
-async function gallery(i = -9) {
-  cur = st.stage; $('gal').classList.add('on'); gal = { i, full: true, ry: 0, rx: 0, z: 1, fake: 0, auto: true }; SFX.setAmbience('quiet'); $('g-list').replaceChildren(...ids.map((id, n) => { const b = document.createElement('button'); b.textContent = P[id].name; b.onclick = () => pick(n); return b; })); await showFig(i);
+let gal = null; const ids = Object.keys(P), anyFig = id => loadActor(id);
+async function gallery(i = 0) {
+  cur = st.stage; $('gal').classList.add('on'); gal = { i, ry: 0, rx: 0, z: 1, fake: 0, auto: true }; SFX.setAmbience('quiet'); $('g-list').replaceChildren(...ids.map((id, n) => { const b = document.createElement('button'); b.textContent = P[id].name; b.onclick = () => pick(n); return b; })); await showFig(i);
 }
-const pick = n => { n = (n + ids.length) % ids.length; const k = NEW.indexOf(ids[n]); return showFig(gal.nw && k >= 0 ? -9 - k : n); };   // 換人時維持目前看的版本
+const pick = n => { n = (n + ids.length) % ids.length; return showFig(n); };
 async function showFig(i) {
-  const nw = i <= -9; if (nw) i = ids.indexOf(NEW[-9 - i]); i = (i + ids.length) % ids.length; gal.i = i; gal.nw = nw; const id = ids[i]; [...$('g-list').children].forEach((b, n) => b.classList.toggle('sel', n === i)); $('g-list').children[i].scrollIntoView({ block: 'nearest' }); $('g-name').textContent = '載入中'; let f; try { f = await (nw ? loadActor(id) : loadFigure(id, P[id])); } catch (e) { console.error(e); $('g-name').textContent = '下載失敗'; return; } if (!gal || gal.i !== i || gal.nw !== nw) return;
-  gal.f?.fk?.reset(); clearFigs(); f.reset(); f.setHeight(f.meta.w / f.meta.h > 1 ? 1.35 : 1.55); f.setFull(gal.full); f.group.position.set(0, 0, 0); $('g-body').hidden = $('g-walk').hidden = !f.low || nw; $('g-peel').hidden = !nw; $('g-peel').disabled = false; $('g-ver').hidden = !ACTORS[id]; $('g-ver').textContent = nw ? '看門口浮雕版' : '看全新建模'; $('g-acts').hidden = $('g-bone').hidden = !nw; $('g-bone').textContent = '看骨架';  $('g-body').textContent = f.full ? '看半身' : '看全身'; $('g-walk').textContent = '原地走路'; st.stage.sc.add(f.group); figs.push(f); if (nw) { gal.bone = false; f.glow(2.1); $('g-acts').replaceChildren(...f.moves.map(([k, t]) => { const b = document.createElement('button'); b.textContent = t; b.dataset.m = k; b.onclick = () => doMove(k); return b; })); doMove('idle'); } Object.assign(gal, { f, ry: -.35, rx: 0, auto: true, wire: false, tgt: 0 }); f.U.uFoot.value = f.full ? 0 : .06; f.U.uSelf.value = .28; $('g-name').textContent = P[id].name; $('g-full').textContent = P[id].fullName; $('g-tri').textContent = `${Math.round(f.tris / 1e3)}K 三角面`; $('g-fake').textContent = '現出畫皮'; $('g-wire').textContent = '看網格'; camGal();
+  i = (i + ids.length) % ids.length; gal.i = i; const id = ids[i]; [...$('g-list').children].forEach((b, n) => b.classList.toggle('sel', n === i)); $('g-list').children[i].scrollIntoView({ block: 'nearest' }); $('g-name').textContent = '載入中'; let f; try { f = await loadActor(id); } catch (e) { console.error(e); $('g-name').textContent = '下載失敗'; return; } if (!gal || gal.i !== i) return;
+  gal.f?.fk?.reset(); clearFigs(); f.reset(); f.group.position.set(0, 0, 0); $('g-peel').disabled = false; $('g-bone').textContent = '看骨架'; st.stage.sc.add(f.group); figs.push(f); gal.bone = false; f.glow(2.1); $('g-acts').replaceChildren(...f.moves.map(([k, t]) => { const b = document.createElement('button'); b.textContent = t; b.dataset.m = k; b.onclick = () => doMove(k); return b; })); doMove('idle'); Object.assign(gal, { f, ry: -.35, rx: 0, auto: true, wire: false, tgt: 0 }); $('g-name').textContent = P[id].name; $('g-full').textContent = P[id].fullName; $('g-tri').textContent = `${Math.round(f.tris / 1e3)}K 三角面`; $('g-fake').textContent = '現出畫皮'; $('g-wire').textContent = '看網格'; camGal();
 }
 function doMove(n) { const f = figs.find(f => f.actor); if (f?.fk?.time >= 0) { f.fk.reset(); f.fk.set(gal.tgt); $('g-peel').disabled = false; } f?.play(n); for (const b of $('g-acts').children) b.classList.toggle('sel', b.dataset.m === n); }
 $('g-bone').onclick = () => { gal.bone = !gal.bone; gal.f.skeleton(gal.bone); $('g-bone').textContent = gal.bone ? '收起骨架' : '看骨架'; };
-const camGal = () => { const F = gal.f, fl = F?.full, e = fl ? (1 - F.meta.eyes[0][1] + F.low.len) * F.scale - .06 : 0, k = Math.min(1, Math.max(0, (1 - gal.z) / .55)), y = fl ? .82 + (e - .82) * k : .74 + Math.max(0, .85 - gal.z) * .95, d = (fl ? 3.55 : 3.2) * gal.z; view([0, y + .12 + gal.rx, d], [0, y, 0], 34, { par: 0, k: 5, sway: 0 }); };
+const camGal = () => { const F = gal.f, e = F ? (1 - F.meta.eyes[0][1] + F.low.len) * F.scale - .06 : 0, k = Math.min(1, Math.max(0, (1 - gal.z) / .55)), y = .82 + (e - .82) * k, d = 3.55 * gal.z; view([0, y + .12 + gal.rx, d], [0, y, 0], 34, { par: 0, k: 5, sway: 0 }); };
 setInterval(() => { if (gal?.f && cur === st.stage) { if (gal.auto) gal.ry = Math.sin(T * .55) * .45; gal.f.group.rotation.y += (gal.ry - gal.f.group.rotation.y) * .12; const u = gal.f.U.uFake; u.value += (gal.tgt - u.value) * .035; if (Math.abs(gal.tgt - u.value) < .004) u.value = gal.tgt; if (gal.f.fk && !(gal.f.fk.time >= 0)) gal.f.fk.set(u.value); } }, 16);
-{ let dr = null; const c = $('c'); c.addEventListener('pointerdown', e => { if (gal) { dr = [e.clientX, e.clientY, gal.f?.group.rotation.y || 0, gal.rx]; gal.auto = false; gal.ry = dr[2]; c.setPointerCapture(e.pointerId); } }); c.addEventListener('pointermove', e => { if (dr && gal) { const lim = gal.f?.low ? 99 : 1.25; gal.ry = Math.max(-lim, Math.min(lim, dr[2] + (e.clientX - dr[0]) * .008)); gal.rx = Math.max(-.5, Math.min(1.1, dr[3] + (e.clientY - dr[1]) * .005)); camGal(); } }); c.addEventListener('pointerup', () => dr = null); c.addEventListener('wheel', e => { if (gal) { gal.z = Math.max(.38, Math.min(1.25, gal.z * (1 + e.deltaY * .0009))); camGal(); } }, { passive: true }); }
-$('g-prev').onclick = () => pick(gal.i - 1); $('g-next').onclick = () => pick(gal.i + 1); $('g-ver').onclick = () => showFig(gal.nw ? gal.i : -9 - NEW.indexOf(ids[gal.i])); $('g-fake').onclick = async () => { const f = gal.f; if (f?.actor) { try { await f.fake(); } catch { toast('畫皮模型下載失敗，請再試一次。'); return; } if (gal?.f !== f) return; doMove(gal.tgt ? 'idle' : 'lurk'); } gal.tgt = gal.tgt ? 0 : 1; $('g-fake').textContent = gal.tgt ? '變回真人' : '現出畫皮'; if (gal.tgt) SFX.jolt(); }; $('g-peel').onclick = async () => { const f = gal.f; let k; $('g-peel').disabled = true; try { k = await f.fake(); } catch { $('g-peel').disabled = false; toast('畫皮模型下載失敗，請再試一次。'); return; } if (gal?.f !== f) return; doMove(''); $('g-peel').disabled = true; Object.assign(gal, { auto: false, ry: 0, rx: 0, z: .6, tgt: 1 }); f.U.uFake.value = 1; $('g-fake').textContent = '變回真人'; camGal(); SFX.sting(); setTimeout(() => k.time >= 0 && SFX.reveal(), 2300); await k.peel(st.stage.sc, true); $('g-peel').disabled = false; };
+{ let dr = null; const c = $('c'); c.addEventListener('pointerdown', e => { if (gal) { dr = [e.clientX, e.clientY, gal.f?.group.rotation.y || 0, gal.rx]; gal.auto = false; gal.ry = dr[2]; c.setPointerCapture(e.pointerId); } }); c.addEventListener('pointermove', e => { if (dr && gal) { gal.ry = dr[2] + (e.clientX - dr[0]) * .008; gal.rx = Math.max(-.5, Math.min(1.1, dr[3] + (e.clientY - dr[1]) * .005)); camGal(); } }); c.addEventListener('pointerup', () => dr = null); c.addEventListener('wheel', e => { if (gal) { gal.z = Math.max(.38, Math.min(1.25, gal.z * (1 + e.deltaY * .0009))); camGal(); } }, { passive: true }); }
+$('g-prev').onclick = () => pick(gal.i - 1); $('g-next').onclick = () => pick(gal.i + 1); $('g-fake').onclick = async () => { const f = gal.f; if (f?.actor) { try { await f.fake(); } catch { toast('畫皮模型下載失敗，請再試一次。'); return; } if (gal?.f !== f) return; doMove(gal.tgt ? 'idle' : 'lurk'); } gal.tgt = gal.tgt ? 0 : 1; $('g-fake').textContent = gal.tgt ? '變回真人' : '現出畫皮'; if (gal.tgt) SFX.jolt(); }; $('g-peel').onclick = async () => { const f = gal.f; let k; $('g-peel').disabled = true; try { k = await f.fake(); } catch { $('g-peel').disabled = false; toast('畫皮模型下載失敗，請再試一次。'); return; } if (gal?.f !== f) return; doMove(''); $('g-peel').disabled = true; Object.assign(gal, { auto: false, ry: 0, rx: 0, z: .6, tgt: 1 }); f.U.uFake.value = 1; $('g-fake').textContent = '變回真人'; camGal(); SFX.sting(); setTimeout(() => k.time >= 0 && SFX.reveal(), 2300); await k.peel(st.stage.sc, true); $('g-peel').disabled = false; };
 $('g-wire').onclick = () => { if (!gal.f) return; const w = gal.f.U.uWire; w.value = 1 - w.value; $('g-wire').textContent = w.value ? '看成品' : '看網格'; };
-$('g-body').onclick = () => { const f = gal.f; gal.full = !f.full; if (!f.setFull(gal.full)) f.setHeight(1.55); f.walk = 0; f.U.uFoot.value = f.full ? 0 : .06; $('g-body').textContent = f.full ? '看半身' : '看全身'; $('g-walk').textContent = '原地走路'; camGal(); };
-$('g-walk').onclick = () => { const f = gal.f; if (!f.full) $('g-body').click(); f.walk = f.walk ? 0 : .8; $('g-walk').textContent = f.walk ? '停下' : '原地走路'; };
 // 大堂試走：從目前看的角色開始，兩人一組輪流從堂底走到門口
 let strollOn = 0; async function stroll() {
   const tk = ++strollOn; let at = gal?.i ?? 3, last = at; const pair = async n => { const l = [ids[n % ids.length], ids[(n + 1) % ids.length]], fs = []; for (const id of l) fs.push(await anyFig(id)); clearFigs(); for (const f of fs) { put(st.hall.sc, f); f.setFull(true); f.glow?.(1.9); f.group.position.set(-.62, 0, -40); } last = n % ids.length; }; $('gal').classList.remove('on'); await cut(async () => { gal.f?.reset(); gal = null; await pair(at); st.hall.setDay(0); st.hall.dim = 1; cur = st.hall; view([.55, 1.45, 2.9], [-.45, .95, -4], 42, { cut: 1, par: 2 }); SFX.setAmbience('indoor'); });
-  acts([{ t: '回角色模型', f: async () => { strollOn++; hideDialog(); await cut(() => { clearFigs(); return gallery(NEW.includes(ids[last]) ? -9 - NEW.indexOf(ids[last]) : last); }); } }]); $('dialog').classList.add('on', 'bare');
+  acts([{ t: '回角色模型', f: async () => { strollOn++; hideDialog(); await cut(() => { clearFigs(); return gallery(last); }); } }]); $('dialog').classList.add('on', 'bare');
   const go1 = async (f, x0, z0, x1, z1, wait) => { f.group.position.set(x0, 0, z0); f.walk = 0; await sleep(wait); const D = Math.hypot(x1 - x0, z1 - z0), v = .8, yaw = Math.atan2(x1 - x0, z1 - z0); f.group.rotation.y = yaw; let d = 0; f.walk = v; await new Promise(r => { const g = dt => { d += dt * v * f.wk; const k = Math.min(1, d / D); f.group.position.set(x0 + (x1 - x0) * k, 0, z0 + (z1 - z0) * k); if (k >= 1 || tk !== strollOn) { tw.delete(g); r(); } }; tw.add(g); }); f.walk = 0; if (tk === strollOn) await tween(.8, k => { f.group.rotation.y = yaw * (1 - k) + (x1 > -.5 ? .1 : .2) * k; }); };
   while (tk === strollOn) { const [a, b] = figs; if (!b) break; b.group.position.z = -40; await Promise.all([go1(a, -.75, -9.5, -.2, -.55, 300), go1(b, -.7, -10.5, -.95, -.95, 900)]); await sleep(5000); if (tk !== strollOn) break; await fade(1, .5); at += 2; await pair(at); if (tk !== strollOn) break; await fade(0, .6); }
 }
 $('g-hall').onclick = stroll;
 $('g-back').onclick = () => cut(() => { gal.f?.reset(); gal = null; $('gal').classList.remove('on'); return title(); });
 
-window.__lk = { stroll, get gal() { return gal; }, st, view, V, post, setQ, title, night, play, newGame, ending, day, auto, scare, get cam() { return cam; }, get figs() { return figs; }, gallery, showFig, loadFigure, place, put, clearFigs, P, lamp, get G() { return G; }, set cur(v) { cur = v; }, C, rend, loadHall, deep, get q() { return [qm, qk, scale]; }, setG(g) { G = window.__G = g; } };
+window.__lk = { stroll, get gal() { return gal; }, st, view, V, post, setQ, title, night, play, newGame, ending, day, auto, scare, get cam() { return cam; }, get figs() { return figs; }, gallery, showFig, put, clearFigs, P, lamp, get G() { return G; }, set cur(v) { cur = v; }, C, rend, loadHall, deep, get q() { return [qm, qk, scale]; }, setG(g) { G = window.__G = g; } };
 boot().catch(e => { console.error(e); $('load-t').textContent = '載入失敗：' + e.message + '。請重新整理再試一次。'; });

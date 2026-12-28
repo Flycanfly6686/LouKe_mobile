@@ -3,13 +3,34 @@ import * as THREE from 'three';
 const cache = {}, tex1 = (() => { const t = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); t.needsUpdate = true; return t; })();
 export const NOISE = `float fh(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}float fn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(fh(i),fh(i+vec3(1,0,0)),f.x),mix(fh(i+vec3(0,1,0)),fh(i+vec3(1,1,0)),f.x),f.y),mix(mix(fh(i+vec3(0,0,1)),fh(i+vec3(1,0,1)),f.x),mix(fh(i+vec3(0,1,1)),fh(i+vec3(1,1,1)),f.x),f.y),f.z);}`;
 
+// 比例、頭的倍率、頭的轉軸（高、深）、眼睛位置：跟 models/fake/ID.json 一樣，放在這裡是因為門口照眼睛時一定要有
+export const FIT = {
+  afu: [0.95, 1.0, 0.7, -0.022, 0.0407, 0.7917],
+  chen: [1.04, 1.0, 0.727, -0.01, 0.0362, 0.8135],
+  doctor: [1.06, 1.0, 0.727, -0.01, 0.033, 0.8135],
+  gu: [1.0, 1.0, 0.727, -0.01, 0.034, 0.8135],
+  han: [1.09, 1.0, 0.727, -0.01, 0.0322, 0.8135],
+  he: [1.02, 1.1, 0.727, -0.01, 0.0358, 0.8135],
+  liu: [1.05, 1.0, 0.727, -0.01, 0.0338, 0.8135],
+  mother: [0.99, 1.0, 0.727, -0.01, 0.0345, 0.8135],
+  qian: [0.92, 1.0, 0.727, -0.01, 0.0365, 0.8135],
+  qin: [0.95, 1.0, 0.727, -0.01, 0.0377, 0.8135],
+  shen: [0.95, 1.0, 0.727, -0.01, 0.0378, 0.8135],
+  su: [0.95, 1.0, 0.727, -0.01, 0.03584, 0.8135],
+  tou: [0.76, 1.22, 0.727, -0.01, 0.044, 0.8135],
+  wang: [0.95, 1.0, 0.727, -0.01, 0.0335, 0.8135],
+  yagu: [0.95, 1.0, 0.727, -0.01, 0.0367, 0.8135],
+  ye: [0.95, 1.0, 0.727, -0.01, 0.0345, 0.8135],
+  yun: [0.97, 1.0, 0.727, -0.01, 0.0362, 0.8135],
+  zhou: [1.04, 1.0, 0.727, -0.01, 0.0318, 0.8135]
+};
 // ---------- 材質：每位角色一組，平常 uF＝0 ----------
-export const uniforms = () => ({ uF: { value: 0 }, uRot: { value: 0 }, uOil: { value: 0 }, uTear: { value: 0 }, tF: { value: tex1 }, uS: { value: new THREE.Vector4(.95, 1, .7, -.02) }, uE: { value: new THREE.Vector4(0, .802, .06, .09) }, uW: { value: new THREE.Vector4(.3, 0, 0, .1) }, uWd: { value: new THREE.Vector3(1, 0, 0) } });
+export const uniforms = () => ({ uF: { value: 0 }, uRot: { value: 0 }, uOil: { value: 0 }, uTear: { value: 0 }, tF: { value: tex1 }, uS: { value: new THREE.Vector4(.95, 1, .7, -.02) }, uE: { value: new THREE.Vector4(0, .802, .06, .09) }, uW: { value: new THREE.Vector4(.3, 0, 0, .1) }, uWd: { value: new THREE.Vector3(1, 0, 0) }, uGl: { value: new THREE.Vector4(0, 0, 0, 0) }, uGm: { value: 0 }, uGe: { value: new THREE.Vector2(.036, .8135) } });
 export function patch(s, U, kind, id) { // kind：skin 皮膚、cloth 其他
   Object.assign(s.uniforms, U); const skin = kind === 'skin', baby = id === 'mother' && kind === 'props', veil = id === 'ye' && kind === 'cloth';
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBP,vBN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBP=position;vBN=normal;');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-    varying vec3 vBP,vBN;uniform float uF,uRot,uOil,uTear;uniform sampler2D tF;uniform vec4 uS,uE,uW;uniform vec3 uWd;${NOISE}
+    varying vec3 vBP,vBN;uniform float uF,uRot,uOil,uTear;uniform sampler2D tF;uniform vec4 uS,uE,uW;uniform vec3 uWd;uniform vec4 uGl;uniform float uGm;uniform vec2 uGe;${NOISE}
     vec3 fkP(){vec3 p=vBP/uS.x-vec3(0.,.6,0.);vec3 v=vec3(0.,uS.z,uS.w);return p.y>uS.z-.02||abs(p.x)<.05&&p.y>.66?v+(p-v)/uS.y:p;}
     vec3 fkC=vec3(0.),fkT=vec3(1.);float fkK=0.;`).replace('#include <map_fragment>', `#include <map_fragment>
     if(uF+uRot>0.){vec3 p=fkP();
@@ -21,7 +42,11 @@ export function patch(s, U, kind, id) { // kind：skin 皮膚、cloth 其他
       vec3 q=vec3(abs(p.x),p.yz);float hd=clamp(dot(q-uW.xyz,uWd)/uW.w,0.,1.2);fkT*=1.-uRot*step(.09,q.x)*smoothstep(.25,1.,hd)*.78;` : `fkT=mix(vec3(1.),vec3(.80,.80,.76)*(1.-.62*smoothstep(.50,.72,fn(p*11.+3.)))*(1.-.35*smoothstep(.55,.7,fn(p*37.))),uRot);${baby ? 'fkT*=1.-.80*uRot*smoothstep(.35,.6,fn(vBP*60.)+.25);' : ''}`}
     vec3 oil=mix(vec3(1.),vec3(1.12,.96,.52)*(.8+.5*fn(vec3(p.x*120.,p.y*22.,3.))),uOil);
     diffuseColor.rgb=mix(diffuseColor.rgb*fkT,diffuse*fkC*oil,fkK);fkC*=oil;}`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,.40,fkK*uOil);`)
-    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n if(uF+uRot>0.)totalEmissiveRadiance=mix(totalEmissiveRadiance*fkT,emissive*fkC,fkK);`);
+    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n if(uF+uRot>0.)totalEmissiveRadiance=mix(totalEmissiveRadiance*fkT,emissive*fkC,fkK);`)
+    .replace('#include <aomap_fragment>', skin ? `    // 燈火照出來的眼睛：0 泛赤、1 金色豎瞳、2 全白
+    if(uGl.w>0.){vec3 p=fkP();vec2 q=vec2(abs(p.x)-uGe.x,p.y-uGe.y);float r=length(q*vec2(1.,1.08)),op=smoothstep(1.,.72,length(q/vec2(.0165,.0074)))*step(.03,p.z),w;if(uGm<.5)w=smoothstep(.0066,.0050,r)*(1.-.92*smoothstep(.0026,.0018,r));else if(uGm<1.5)w=smoothstep(.0072,.0056,r)*(1.-.98*smoothstep(.0021,.0011,abs(q.x)*(1.+pow(abs(q.y)/.0062,2.)*1.6)));else w=1.;
+      vec3 g=uGl.rgb*(.75+.5*fn(p*420.));float gw=op*w*uGl.w,gb=uGm<1.5?op*smoothstep(.0084,.0076,r)*(1.-w)*uGl.w:0.;reflectedLight.directDiffuse*=1.-max(gw,gb);reflectedLight.directSpecular*=1.-max(gw,gb);totalEmissiveRadiance=mix(totalEmissiveRadiance,g*(uGm>1.5?.95:uGm>.5?3.6:1.7),gw);totalEmissiveRadiance*=1.-gb;totalEmissiveRadiance+=uGl.rgb*.10*uGl.w*exp(-r*r*9000.)*step(.03,p.z);}
+#include <aomap_fragment>` : '#include <aomap_fragment>');
 }
 
 // ---------- 資料：臉圖、對位、動作 ----------
