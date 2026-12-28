@@ -8,17 +8,18 @@ const pick = a => a[Math.random() * a.length | 0], shuffle = a => { a = [...a]; 
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), clampA = v => Math.max(-3, Math.min(5, v)), hearts = n => n > 0 ? '♥'.repeat(n) + '♡'.repeat(5 - n) : n < 0 ? '記恨你' : '♡♡♡♡♡';
 export const DAY = { ap: 8, tea: 10, cap: 2, mark: 1.1 };
 const STARE = '你走到哪裡，{n}的臉就跟到哪裡。你走遠了再回頭，{n}還在看你。';
-export const SHOWS = { shadow: S.dayTells[1], blink: S.dayTells[6], stare: STARE };   // 大堂裡真的看得出來的樣子
+const TELLS = S.dayTells.filter(t => !/沒有影子|沒有眨眼/.test(t));   // 這兩句拿掉：畫面上人人都有影子、都會眨眼
 
 // ---------- 規則：跟畫面無關 ----------
 export const isIn = p => p.st === 'in', here = G => Object.values(G.ppl).filter(isIn), fakesIn = G => here(G).filter(p => p.fake);
-export function makeFake(p, tell = null) { p.fake = true; p.tell = tell; p.dtell = p.id === 'ye' ? pick(['shadow', 'stare']) : pick(['shadow', 'blink', 'stare']); return p; }
+export function makeFake(p, tell = null) { p.fake = true; p.tell = tell; p.dtell = Math.random() < .35 ? 'stare' : null; return p;   // 只有一部分會一直盯著你，其他的在大堂看不出來
+ }
 export function cond(G, t) { // 原作的條件文字：【id？在樓裡時的寫法｜不在時的寫法】
   const is = id => G.ppl[id]?.st === 'in' && !G.ppl[id].known, stay = id => ['in', 'locked'].includes(G.ppl[id]?.st), met = id => !!G.ppl[id]?.night; let o; do { o = t; t = t.replace(/【(met:|stay:)?(\w+)？([^｜【】]*)(?:｜([^【】]*))?】/g, (m, k, id, a, b) => (k === 'met:' ? met(id) : k === 'stay:' ? stay(id) : is(id)) ? a : b || ''); } while (o !== t); return t.replace(/\{any:([\w,]+)\}/g, '樓裡的人');
 }
 export const note = (p, t) => { if (!p.notes.includes(t)) p.notes.push(t); };
 
-// 腳下的影子：一塊柔邊的暗色，跟著人走。沒有影子的畫皮就沒有這一塊
+// 腳下的影子：一塊柔邊的暗色，跟著人走
 const blobT = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 4, 32, 32, 32); r.addColorStop(0, 'rgba(0,0,0,.95)'); r.addColorStop(.45, 'rgba(0,0,0,.72)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
 const blobM = new THREE.MeshBasicMaterial({ map: blobT, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), blobG = new THREE.PlaneGeometry(1.25, 1.7).rotateX(-Math.PI / 2).translate(.12, .012, -.3);
 // ---------- 白天 ----------
@@ -44,7 +45,7 @@ export function makeDay(X) {
     wipe(); clearStations(); scene = null; const l = await loading, H = st.hall; H.stools.forEach(s => s.visible = true);
     const seats = {}; if (plan.sc && l.length) { const t = pick(pairSeats()); if (t) { plan.sc.who.slice(0, 2).forEach((id, i) => seats[id] = t[i]); scene = { ...plan.sc }; } }
     for (const s of Object.values(seats)) s.hold = true;
-    for (const [p, a] of l) { X.put(H.sc, a); a.glow(1.95); p.blind = P[p.id].blind; const n = new Npc(p, a, seats[p.id] || choose(p.id)); n.pinned = !!seats[p.id]; if (!p.fake || p.dtell !== 'shadow') { const b = new THREE.Mesh(blobG, blobM); b.renderOrder = 1; H.sc.add(b); blobs.push([b, n]); } if (p.fake) { a.shadow(p.dtell !== 'shadow'); a.noBlink = p.dtell === 'blink'; } npcs.push(n); }
+    for (const [p, a] of l) { X.put(H.sc, a); a.glow(1.95); p.blind = P[p.id].blind; const n = new Npc(p, a, seats[p.id] || choose(p.id)); n.pinned = !!seats[p.id]; const b = new THREE.Mesh(blobG, blobM); b.renderOrder = 1; H.sc.add(b); blobs.push([b, n]); npcs.push(n); }
     if (scene && !scene.who.every(id => npcs.some(n => n.id === id))) scene = null;
   }
 
@@ -119,9 +120,9 @@ export function makeDay(X) {
     const p = n.p, d = S.people[p.id], drink = !p.fake || Math.random() < .25; spend(); G.coins -= DAY.tea; hud(); acts([]); await say('', p.id === 'yagu' ? drink ? S.mute.tea : S.mute.teaFake : fill(pick(drink ? S.teaReal : S.teaFake), p), true); if (!drink) note(p, '你端的茶，一口也沒有喝'); daily(p, 2);
     if (p.fake ? p.aff >= 3 && !p.secret && S.fakeSecrets[p.id] : p.aff >= 3 && !p.secret && d.secret) { p.secret = true; if (p.fake) note(p, '說的秘密，跟之前的說法對不上'); await speak(p, p.fake ? S.fakeSecrets[p.id] : d.secret); }
   }
-  async function observe(n) { // 退開幾步，看看全身和腳下
+  async function observe(n) { // 退開幾步，看看全身
     const p = n.p; spend(); acts([]); X.hideDialog(); n.a.headAt(hp); let a = Math.atan2(cp.x - n.pos.x, cp.z - n.pos.z); const s = n.a.seated(n.a.move), q = push({ x: n.pos.x + Math.sin(a + .45) * 2.5, z: n.pos.z + Math.cos(a + .45) * 2.5 }, .25); if (!s) n.a.play('idle', .4); view([q.x, 1.95, q.z], [n.pos.x, .62, n.pos.z], 40, { k: 1.5, par: 1.4, sway: .4 }); await sleep(2600);
-    const own = S.people[p.id].dayTells || [], fresh = p.night === G.day, pool = [...S.dayTells, ...own].filter(t => !(p.id === 'yagu' && /說話/.test(t)) && !(fresh && /飯菜|吃飯|鹹菜/.test(t))), hit = p.fake && Math.random() < .7, mine = SHOWS[p.dtell], t = fill(hit ? !p.notes.some(x => x.includes(fill(mine, p))) && Math.random() < .6 ? mine : pick(pool.filter(x => x !== S.dayTells[1] && x !== S.dayTells[6] || x === mine)) : pick(S.dayNormal.filter(x => p.id !== 'yagu' || !/搭了幾句/.test(x))), p);
+    const own = S.people[p.id].dayTells || [], fresh = p.night === G.day, pool = [...TELLS, ...own].filter(t => !(p.id === 'yagu' && /說話/.test(t)) && !(fresh && /飯菜|吃飯|鹹菜/.test(t))), hit = p.fake && Math.random() < .7, mine = p.dtell === 'stare' ? STARE : null, t = fill(hit ? mine && !p.notes.some(x => x.includes(fill(mine, p))) && Math.random() < .6 ? mine : pick(pool) : pick(S.dayNormal.filter(x => p.id !== 'yagu' || !/搭了幾句/.test(x))), p);
     if (hit) note(p, '你親眼看見：' + t); await say('', t, true);
   }
   const face2 = (...ids) => { const [a, b] = ids.map(id => npcs.find(n => n.id === id)); if (!a || !b) return; for (const [x, y] of [[a, b], [b, a]]) { if (!x.talk) x.stop(); x.watch = y.a.headAt(new THREE.Vector3()); } };   // 旁聽時兩個人看著對方
