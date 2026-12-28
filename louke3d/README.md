@@ -39,6 +39,8 @@
 
 ## 全新建模（帶骨架，18 位角色全部完成）
 
+網頁版用的是壓縮過的 `models/角色.mdl`（約原檔的三成七，`js/pack.js` 解開），由 `MESHOPT=套件資料夾 node tools/pack_models.mjs --check` 從 `.glb` 產生，不放進版本庫；沒有 `.mdl` 時遊戲會直接讀 `.glb`。
+
 `models/角色.glb` 是從頭雕出來的模型，含手指、眼皮等骨頭與 10～13 個動作，可直接匯入 Blender、Unity、Unreal。遊戲內由 `js/actor.js` 載入，門口、大堂、噩夢、結局和角色模型頁都用這一套，展示頁可以看動作、骨架與網格。記憶體裡最多留八位，太久沒看的會自動釋放。新增角色時，把 GLB 放進 `models/`，並在 `js/actor.js` 的 `ACTORS` 加一行。
 
 - 阿福：約 17.8 萬面、49 根骨頭。

@@ -1,7 +1,8 @@
-// 從頭建模、帶骨架的角色（models/*.glb）。對外介面跟 figure.js 的角色一致，所以展示頁和大堂都能直接用
+// 從頭建模、帶骨架的角色（models/*.mdl，由 .glb 壓成）。對外介面跟 figure.js 的角色一致，所以展示頁和大堂都能直接用
 import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { readLods, addLods } from './lod.js';
+import { loadModel } from './pack.js';
 import { uniforms, patch, loadFake, attach, FIT } from './fake.js';
 
 // 已有全新建模的角色：pace 走路動作本身的前進速度（公尺／秒）、eye 眼睛高度（由上往下）、bow 行禮的名稱、skin 膚色亮度、rim 膚色邊光、lit 衣服受場景燈光的比例、tint 衣服自發光的偏色（調色會把褐色推得很橘，先往冷色拉一點）
@@ -52,7 +53,7 @@ const wp = new THREE.Vector3(), QA = new THREE.Quaternion(), QB = new THREE.Quat
 // 走路用的替代動作（端著盤子、扛著鹽、提著燈……）與它的步速
 export const GAIT = { afu: { carry: .62 }, he: { swalk: .39 }, qian: { lwalk: .29 }, zhou: { haul: .47 } };
 async function build(id, cap) {
-  const lodp = readLods(id).catch(() => null), g = await new GLTFLoader().register(texPlugin(cap)).loadAsync(`models/${id}.glb`), group = new THREE.Group(), body = g.scene, mats = [], meshes = [], U = {}, FU = uniforms(), fit = FIT[id]; FU.uS.value.set(fit[0], fit[1], fit[2], fit[3]); FU.uGe.value.set(fit[4], fit[5]); let tris = 0;
+  const lodp = readLods(id).catch(() => null), g = await new GLTFLoader().register(texPlugin(cap)).parseAsync(await loadModel(id), ''), group = new THREE.Group(), body = g.scene, mats = [], meshes = [], U = {}, FU = uniforms(), fit = FIT[id]; FU.uS.value.set(fit[0], fit[1], fit[2], fit[3]); FU.uGe.value.set(fit[4], fit[5]); let tris = 0;
   group.add(body); for (const k of ['uFake', 'uWire', 'uFoot', 'uSelf']) U[k] = { value: 0 };
   body.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = cap === 0; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .8, 0), 1.7); tris += o.geometry.index.count / 3; meshes.push(o); mats.push(o.material); o.material.emissiveMap = o.material.map; key(o.material, o.material.name === 'skin' ? ACTORS[id].skin : 1, o.material.name === 'skin' ? ACTORS[id].rim : 1, FU, id); if (o.material.name === 'skin') o.material.color.setRGB(.7, .55, .42); else o.material.color.setRGB(...ACTORS[id].lit); } });
   const lodx = await lodp; for (const m of meshes) {

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import S from './day_data.js';
 import { loadActor, LOD } from './actor.js';
+import { prefetch } from './pack.js';
 import { Npc, Nav } from './crowd.js';
 import { SOLID, STATIONS, UPBOUND, UPSTATIONS, STAIR, UPY } from './world.js';
 import { luggage } from './rooms.js';
@@ -72,7 +73,7 @@ export function makeDay(X) {
   const hallish = p => S.people[p.id].prefs.some(k => k === 'hall' || k === 'counter') ? 1 : 0;
   const load = async id => { const o = []; for (const p of plan.at(id)) { try { const a = await loadActor(p.id, X.texCap()); if (p.fake) a.fake().catch(() => { }); o.push([p, a]); } catch (e) { console.error(e); } } return o; };
   // 先決定、先下載，讓清晨的旁白蓋掉等待時間；其他地點的人在背景先抓好檔案
-  function prepare(g) { G = g; plan = assign(); G.left = fakesIn(G).length; const me = plan; loading = load('hall'); loading.then(async () => { for (const p of here(G)) if (me === plan && p.loc !== 'hall' && p.loc !== 'corridor') await fetch(`models/${p.id}.glb`).then(r => r.arrayBuffer()).catch(() => { }); }).catch(() => { }); return loading; }
+  function prepare(g) { G = g; plan = assign(); G.left = fakesIn(G).length; const me = plan; loading = load('hall'); loading.then(async () => { for (const p of here(G)) if (me === plan && p.loc !== 'hall' && p.loc !== 'corridor') await prefetch(p.id); }).catch(() => { }); return loading; }
   function clearRoom(r) { // 收掉一個區塊：人、行李
     if (r.id === 'market') engine.errand.clear();
     const q = places.hall; night?.gone(r.id); r.tok = 0; r.busy = r.ready = false; for (const n of q.npcs.filter(n => n.nav === r.nav)) { n.a.fk?.reset(); X.drop(n.a); n.a.group.rotation.set(0, 0, 0); n.a.group.visible = true; n.a.group.removeFromParent(); q.npcs.splice(q.npcs.indexOf(n), 1); } q.blobs = q.blobs.filter(b => b[1].nav !== r.nav || void b[0].removeFromParent()); q.bags = q.bags.filter(b => b.room !== r || void dropBag(b)); r.nav.clearStations(); r.stools.forEach(s => s.visible = true);
