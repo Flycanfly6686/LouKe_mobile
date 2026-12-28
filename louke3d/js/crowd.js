@@ -51,6 +51,7 @@ export class Npc {
   resume() { this.talk = false; this.watch = null; this.a.look = null; if (this.mode === 'walk') { this.a.walk = this.v = Math.max(.42, ACTORS[this.id].pace) * 1.15; } else { this.left++; this.next(true); } }
   update(dt, eye, all, me) {
     const a = this.a, P = this.pos, d = Math.hypot(eye.x - P.x, eye.z - P.z);
+    if (this.freeze) { a.look = null; this.face(Math.atan2(eye.x - P.x, eye.z - P.z), dt, 4); return; }   // 正在撕臉皮
     if (this.talk) { a.look = this.watch || eye; a.lookK = 5; if (!a.seated(a.move)) this.face(Math.atan2(eye.x - P.x, eye.z - P.z), dt, 4); return; }
     // 一部分的畫皮：你走到哪裡，臉就跟到哪裡。活人只會偶爾瞥你一眼
     if (this.p.fake && this.p.dtell === 'stare') { a.look = d < 9 ? eye : null; a.lookK = 1.6; a.lookMax = 1.75; }

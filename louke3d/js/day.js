@@ -39,8 +39,8 @@ export function makeDay(X) {
     for (const p of inn) if (!G.seen.includes(p.id)) G.seen.push(p.id); return { inn, sc: sc && sc.who.every(id => inn.some(p => p.id === id)) ? sc : null };
   }
   // 先決定、先下載，讓清晨的旁白蓋掉等待時間
-  function prepare(g) { G = g; plan = assign(); loading = (async () => { const o = []; for (const p of plan.inn) { try { o.push([p, await loadActor(p.id, X.texCap())]); } catch (e) { console.error(e); } } return o; })(); loading.catch(() => { }); return loading; }
-  const wipe = () => { X.clearFigs(); npcs = []; blobs.forEach(b => b[0].removeFromParent()); blobs = []; };
+  function prepare(g) { G = g; plan = assign(); loading = (async () => { const o = []; for (const p of plan.inn) { try { const a = await loadActor(p.id, X.texCap()); if (p.fake) a.fake().catch(() => { }); o.push([p, a]); } catch (e) { console.error(e); } } return o; })(); loading.catch(() => { }); return loading; }
+  const wipe = () => { npcs.forEach(n => n.a.fk?.reset()); X.clearFigs(); npcs = []; blobs.forEach(b => b[0].removeFromParent()); blobs = []; };
   async function stage() {
     wipe(); clearStations(); scene = null; const l = await loading, H = st.hall; H.stools.forEach(s => s.visible = true);
     const seats = {}; if (plan.sc && l.length) { const t = pick(pairSeats()); if (t) { plan.sc.who.slice(0, 2).forEach((id, i) => seats[id] = t[i]); scene = { ...plan.sc }; } }
@@ -142,7 +142,7 @@ export function makeDay(X) {
     for (;;) { const l = ['lock', 'talisman'].map(k => ({ k, n: S.items[k].name, c: Math.ceil(S.items[k].price * DAY.mark), d: S.items[k].desc })), k = await ask1('秦嬸', `「要買什麼，我順路帶回來。」\n${l.map(o => `${o.n}：${o.d}`).join('\n')}`, [...l.map(o => ({ t: `${o.n}（${o.c} 文，有 ${G[o.k]}）`, off: G.coins < o.c, v: o })), { t: '不用了', e: 1, v: null }]); if (!k) return; G.coins -= k.c; G[k.k]++; hud(); }
   }
   // ---- 處置 ----
-  const gone = async (n, st) => { n.p.st = st; n.st.by = null; npcs = npcs.filter(m => m !== n); if (scene?.who.includes(n.id)) scene = null; };
+  const gone = async (n, st) => { n.a.fk?.reset(); n.p.st = st; n.st.by = null; npcs = npcs.filter(m => m !== n); if (scene?.who.includes(n.id)) scene = null; };
   async function dispose(n) {
     const p = n.p, k = await ask1('', `要怎麼處置${nm(p)}？\n${p.notes.length ? '你手上的疑點：' + p.notes.at(-1).replace(/\n/g, '') : '你手上還沒有任何疑點。'}`, [{ t: `關進柴房（銅鎖 ${G.lock}）`, off: !G.lock, v: 'lock' }, { t: '趕出去', c: 'no', v: 'out' }, { t: `貼硃砂符（${G.talisman}）`, off: !G.talisman, v: 'tal' }, { t: '算了', e: 1, v: null }]); if (!k) return;
     if (k === 'tal') return talisman(n);
@@ -154,10 +154,13 @@ export function makeDay(X) {
   }
   async function talisman(n) {
     const p = n.p; spend(); G.talisman--; hud(); acts([]); if (!p.fake) { aff(p, -2); await say('', fill(S.dispose.talismanReal, p), true); return; }
-    p.known = true; let f; try { f = X.place(await X.loadFigure(p.id, P[p.id]), n.pos.x, n.pos.z); } catch { }
-    if (f) { n.a.group.visible = false; X.put(st.hall.sc, f); f.setFull(true); f.group.position.y = 0; f.U.uFoot.value = 0; f.U.uFake.value = 0; f.group.rotation.y = Math.atan2(cp.x - n.pos.x, cp.z - n.pos.z); view([n.pos.x + Math.sin(f.group.rotation.y) * 1.7, 1.5, n.pos.z + Math.cos(f.group.rotation.y) * 1.7], [n.pos.x, 1.22, n.pos.z], 40, { k: 4, par: .6 }); X.tween(.9, k => f.U.uFake.value = k); }
-    SFX.reveal(); X.jolt(); await say('', fill(S.dispose.talismanFake, p), true); await say(`${nm(p)}（畫皮）`, S.knownTaunt[p.id] || pick(S.knownTaunt.passer), true);
-    const k = await ask1('', `${nm(p)}看著你，嘴角一直掛著笑。\n現在，只剩下怎麼處置。`, [{ t: `關進柴房（銅鎖 ${G.lock}），等縣衙來領`, off: !G.lock, v: 'lock' }, { t: '趕出去', c: 'no', v: 'out' }]); return remove(n, k, f || n.a);
+    p.known = true; let fk = null; try { fk = await n.a.fake(); } catch (e) { console.error(e); } const [t1, ...t2] = fill(S.dispose.talismanFake, p).split('。'), at = t => new Promise(r => { const g = () => { if (fk.time >= t || fk.time < 0) { tw.delete(g); r(); } }; tw.add(g); });
+    if (fk) { // 符紙燒起來 → 眼睛先露餡 → 兩手扣住額頭 → 把臉皮撕下來，拎在手上
+      npcs.forEach(m => { if (m !== n) { if (!m.talk) m.stop(); m.watch = n.a.headAt(new THREE.Vector3()); } }); if (n.a.seated(n.a.move)) { n.a.play('idle', .5); await sleep(500); } n.freeze = true; n.a.headAt(hp); look(n, 0, .98, .10); C.k = 2.6; SFX.sting(); const done = fk.peel(st.hall.sc, true); say('', t1 + '。');
+      await at(1.9); SFX.gasp?.(); await at(2.4); SFX.reveal(); X.jolt(.45); say('', t2.join('。')); look(n, 0, .92, .12); await at(3.75); X.jolt(1); SFX.jolt(); look(n, 0, 1.32, .30); C.k = 4; await done; n.freeze = false; await X.click();
+    } else { SFX.reveal(); X.jolt(1); await say('', fill(S.dispose.talismanFake, p), true); }
+    await say(`${nm(p)}（畫皮）`, S.knownTaunt[p.id] || pick(S.knownTaunt.passer), true);
+    const k = await ask1('', `${nm(p)}看著你，嘴角一直掛著笑。\n現在，只剩下怎麼處置。`, [{ t: `關進柴房（銅鎖 ${G.lock}），等縣衙來領`, off: !G.lock, v: 'lock' }, { t: '趕出去', c: 'no', v: 'out' }]); return remove(n, k, n.a);
   }
 
   // ---- 時辰 ----

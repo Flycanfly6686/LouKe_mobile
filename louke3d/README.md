@@ -17,6 +17,13 @@
 - 新增站位或障礙：`js/world.js` 的 `STATIONS`、`SOLID`。每個人會做什麼：`js/crowd.js` 的 `DO`。
 - 畫質預設「自動」：依實際流暢度升降，設定裡可以改成固定。
 
+## 畫皮
+
+畫皮和真人共用同一個 3D 模型。`js/fake.js` 把臉換成畫皮的臉、衣服與手指發黑、頸子加上縫線；撕臉皮時另外疊一層真人的臉皮，從額頭捲下來，最後拎在手上。`角色.fake()` 下載資料，`fk.set(1)` 直接變成畫皮，`fk.peel(場景)` 演出撕臉皮。用在：大堂貼硃砂符、噩夢、結局的大堂、角色模型頁。
+
+- `models/fake/角色.webp`、`.json`：畫皮的臉與對位資料，由 `tools/model/fake.py 角色` 從 `art/角色_f.webp` 產生。五官位置標在程式裡的 `LM_`。
+- `models/fake/角色.bin`：三個動作（peel 撕、hold 拎著、lurk 垂手歪頭），由 `tools/model/fakeclip.py 角色` 產生。
+
 ## 全身模型
 
 - `js/lower.js`：裙子／褲管／鞋子的形狀與走路動作。要加新角色，在 `LOWER` 填接縫位置與身高。
