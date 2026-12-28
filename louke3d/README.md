@@ -2,7 +2,7 @@
 瀏覽器限制 3D 程式不能直接雙擊 `index.html` 開啟，需要本機伺服器。Windows 裝好 Python 後，雙擊 `start.bat` 即可。
 
 - `js/main.js` 玩法與介面　`js/world.js` 場景建模　`js/actor.js` 角色模型　`js/hands.js` 門口的雙手特寫　`js/post.js` 墨綠版畫風後製
-- `js/day.js` 白天大堂的玩法　`js/crowd.js` 找路、走動、各人的作息　`js/autoq.js` 自動畫質　`js/lod.js` 遠近精細度
+- `js/rooms.js` 灶房與三間客房　`js/day.js` 白天的玩法　`js/crowd.js` 找路、走動、各人的作息　`js/autoq.js` 自動畫質　`js/lod.js` 遠近精細度
 - `js/day_data.js` 白天的台詞，由 `tools/build_day.cjs` 從原作 `story.js` 產生
 - `js/data.js` 台詞，由 `tools/build_data.cjs` 從原作 `story.js` 產生
 - `art/` 標題字與雙手特寫，由 `tools/build_hands.py` 從原畫產生
@@ -15,7 +15,9 @@
 夜裡五個人叩門，盤查後決定開不開門；三更可能有活人被換掉、可能做噩夢；清晨收房錢、知道被擋在門外的人怎麼了；白天在大堂有 8 次行動，用掉一半進入午後，大堂換一批人；用完或按「入夜」就天黑。三夜三天後結算。畫皮多過活人就屠樓。每次天亮、入夜自動存檔（瀏覽器的 localStorage）。
 
 - 畫皮在大堂裡大多看不出來，約三分之一會一直盯著你（`dtell: 'stare'`），其他要靠奉茶、打聽、旁聽、觀察找出來。
-- 新增站位或障礙：`js/world.js` 的 `STATIONS`、`SOLID`。每個人會做什麼：`js/crowd.js` 的 `DO`。
+- 白天可以走到大堂、二樓、灶房、天字房、地字房、雅間。二樓可以貼門偷聽；進客房可以翻行李（本人在場不行）；灶房看得到幾碗飯沒人動過，也就是樓裡有幾張畫皮。秦嬸在灶房，要買銅鎖、硃砂符去那裡找。
+- 誰在哪裡：`js/day.js` 的 `assign`。誰的行李放哪一間：`LODGE` 與 `story.js` 的 `room`。
+- 新增站位或障礙：大堂在 `js/world.js` 的 `STATIONS`、`SOLID`，二樓在 `UPSTATIONS`、`UPSOLID`，其他房間在 `js/rooms.js` 各場景的 `stations`、`solid`。每個人會做什麼：`js/crowd.js` 的 `DO`。
 - 畫質預設「自動」：依實際流暢度升降，設定裡可以改成固定。
 
 ## 畫皮

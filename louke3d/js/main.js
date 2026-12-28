@@ -7,6 +7,7 @@ import { makeDay, makeFake, fakesIn, here, isIn, note } from './day.js';
 import S from './day_data.js';
 import { Post } from './post.js';
 import * as W from './world.js';
+import { makeKitchen, makeGuest } from './rooms.js';
 
 const $ = i => document.getElementById(i), SFX = window.SFX, P = D.people, sleep = ms => new Promise(r => setTimeout(r, ms));
 const rnd = a => a[Math.random() * a.length | 0], shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -188,7 +189,7 @@ async function loadHall(l, dark) {
   clearFigs(); const H = st.hall, sp = [[-.62, -.6, .05], [1.5, -2.6, -.2], [-2.6, -3.4, .25], [.45, -5.4, 0], [-1.35, -6.6, .1]]; H.setDay(0); for (let i = 0; i < l.length; i++) { const p = l[i], a = put(H.sc, await loadActor(p.id, day.texCap())); a.group.position.set(sp[i][0], 0, sp[i][1]); a.group.rotation.y = sp[i][2]; a.glow(dark ? 1.35 : 1.9); if (p.fake) { try { (await a.fake()).set(1); a.play('lurk', 0); a.look = cp; a.lookMax = 1.5; } catch (e) { console.error(e); } } a.update(0, Math.random() * 3); }
   H.dim = dark ? .5 : 1; cur = H; view([.6, 1.8, 3.5], [-.2, 1.05, -5], 46, { cut: 1, par: 1.6 }); SFX.setAmbience('indoor'); auto.hold(2); await fade(0, 1.2); view([.25, 1.7, 2.7], [-.1, .95, -5], 46, { k: .35, par: 1.6 });
 }
-const day = makeDay({ click, P, $, st, view, C, cp, cl, cam, tw, say, acts, sleep, SFX, toast, post, esc, narrate, panel, hideDialog, fade, tween, put, clearFigs, seats: W.STATIONS.filter(p => p.k === 'seat'), setCur: s => cur = s, hold: s => auto.hold(s), drop: f => { figs = figs.filter(x => x !== f); }, jolt(v = 1) { post.U.glitch.value = v; shake = .05 * v; tween(1, k => post.U.glitch.value = v * (1 - k)); if (v < 1) return; post.U.red.value = .8; tween(1.4, k => post.U.red.value = .8 * (1 - k)); }, crowd: () => ({ low: 5, mid: 6, high: 7, ultra: 8 })[qk], texCap }); day.texCap = texCap;
+const day = makeDay({ click, P, $, st, view, C, cp, cl, cam, tw, say, acts, sleep, SFX, toast, post, esc, narrate, panel, hideDialog, fade, tween, put, clearFigs, mats: () => M, build: id => st[id] = id === 'kitchen' ? makeKitchen(M, Q[qk]) : makeGuest(M, Q[qk], id), keep: f => figs.push(f), roomCap: () => qk === 'low' ? 2 : 3, setCur: s => cur = s, hold: s => auto.hold(s), drop: f => { figs = figs.filter(x => x !== f); }, jolt(v = 1) { post.U.glitch.value = v; shake = .05 * v; tween(1, k => post.U.glitch.value = v * (1 - k)); if (v < 1) return; post.U.red.value = .8; tween(1.4, k => post.U.red.value = .8 * (1 - k)); }, crowd: () => ({ low: 5, mid: 6, high: 7, ultra: 8 })[qk], texCap }); day.texCap = texCap;
 
 // ---------- 角色模型 ----------
 let gal = null; const ids = Object.keys(P), anyFig = id => loadActor(id);
@@ -212,10 +213,10 @@ let strollOn = 0; async function stroll() {
   const tk = ++strollOn; let at = gal?.i ?? 3, last = at; const pair = async n => { const l = [ids[n % ids.length], ids[(n + 1) % ids.length]], fs = []; for (const id of l) fs.push(await anyFig(id)); clearFigs(); for (const f of fs) { put(st.hall.sc, f); f.setFull(true); f.glow?.(1.9); f.group.position.set(-.62, 0, -40); } last = n % ids.length; }; $('gal').classList.remove('on'); await cut(async () => { gal.f?.reset(); gal = null; await pair(at); st.hall.setDay(0); st.hall.dim = 1; cur = st.hall; view([.55, 1.45, 2.9], [-.45, .95, -4], 42, { cut: 1, par: 2 }); SFX.setAmbience('indoor'); });
   acts([{ t: '回角色模型', f: async () => { strollOn++; hideDialog(); await cut(() => { clearFigs(); return gallery(last); }); } }]); $('dialog').classList.add('on', 'bare');
   const go1 = async (f, x0, z0, x1, z1, wait) => { f.group.position.set(x0, 0, z0); f.walk = 0; await sleep(wait); const D = Math.hypot(x1 - x0, z1 - z0), v = .8, yaw = Math.atan2(x1 - x0, z1 - z0); f.group.rotation.y = yaw; let d = 0; f.walk = v; await new Promise(r => { const g = dt => { d += dt * v * f.wk; const k = Math.min(1, d / D); f.group.position.set(x0 + (x1 - x0) * k, 0, z0 + (z1 - z0) * k); if (k >= 1 || tk !== strollOn) { tw.delete(g); r(); } }; tw.add(g); }); f.walk = 0; if (tk === strollOn) await tween(.8, k => { f.group.rotation.y = yaw * (1 - k) + (x1 > -.5 ? .1 : .2) * k; }); };
-  while (tk === strollOn) { const [a, b] = figs; if (!b) break; b.group.position.z = -40; await Promise.all([go1(a, -.75, -9.5, -.2, -.55, 300), go1(b, -.7, -10.5, -.95, -.95, 900)]); await sleep(5000); if (tk !== strollOn) break; await fade(1, .5); at += 2; await pair(at); if (tk !== strollOn) break; await fade(0, .6); }
+  while (tk === strollOn) { const [a, b] = figs; if (!b) break; b.group.position.z = -40; await Promise.all([go1(a, -.75, -8.8, -.2, -.55, 300), go1(b, -.7, -9.55, -.95, -.95, 900)]); await sleep(5000); if (tk !== strollOn) break; await fade(1, .5); at += 2; await pair(at); if (tk !== strollOn) break; await fade(0, .6); }
 }
 $('g-hall').onclick = stroll;
 $('g-back').onclick = () => cut(() => { gal.f?.reset(); gal = null; $('gal').classList.remove('on'); return title(); });
 
-window.__lk = { stroll, get gal() { return gal; }, st, view, V, post, setQ, title, night, play, newGame, ending, day, auto, scare, get cam() { return cam; }, get figs() { return figs; }, gallery, showFig, put, clearFigs, P, lamp, get G() { return G; }, set cur(v) { cur = v; }, C, rend, loadHall, deep, get q() { return [qm, qk, scale]; }, setG(g) { G = window.__G = g; } };
+window.__lk = { get M() { return M; }, stroll, get gal() { return gal; }, st, view, V, post, setQ, title, night, play, newGame, ending, day, auto, scare, get cam() { return cam; }, get figs() { return figs; }, gallery, showFig, put, clearFigs, P, lamp, get G() { return G; }, set cur(v) { cur = v; }, C, rend, loadHall, deep, get q() { return [qm, qk, scale]; }, setG(g) { G = window.__G = g; } };
 boot().catch(e => { console.error(e); $('load-t').textContent = '載入失敗：' + e.message + '。請重新整理再試一次。'; });

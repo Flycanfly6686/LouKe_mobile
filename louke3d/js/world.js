@@ -4,8 +4,8 @@ import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { Reflector } from '../vendor/Reflector.js';
 
 // ---------- 亂數與雜訊 ----------
-let seed = 7; export const R = (a = 0, b = 1) => { seed = (seed * 16807) % 2147483647; return a + (b - a) * (seed / 2147483647); };
-const pick = a => a[Math.floor(R() * a.length)];
+let seed = 7; export const setSeed = v => { seed = v; }; export const R = (a = 0, b = 1) => { seed = (seed * 16807) % 2147483647; return a + (b - a) * (seed / 2147483647); };
+export const pick = a => a[Math.floor(R() * a.length)];
 const N = 256, lat = new Float32Array(N * N).map(() => R());
 const ns = (x, y, p) => { // 可無縫拼貼的雜訊，p＝週期
   const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g), m = (a, b) => lat[(((b % p) + p) % p) * N + (((a % p) + p) % p)];
@@ -68,7 +68,7 @@ export function makeMats(big) {
 
 // ---------- 積木 ----------
 const V = new THREE.Vector3(), QI = new THREE.Quaternion(), EU = new THREE.Euler();
-class Kit {
+export class Kit {
   constructor(M) { this.M = M; this.b = {}; this.st = [new THREE.Matrix4()]; this.boxes = {}; }
   get m() { return this.st.at(-1); }
   push(x, y, z, ry = 0, rx = 0, rz = 0) { this.st.push(this.m.clone().multiply(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1)))); return this; }
@@ -130,13 +130,13 @@ function signTex(txt, bg, fg, w, h, vert) {
   [...txt].forEach((ch, i) => vert ? g.fillText(ch, w / 2, h * (i + .5) / n) : g.fillText(ch, w * (n - i - .5) / n, h / 2));
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
-const sign = (g, txt, w, h, pos, ry, vert = true, lit = .15) => { const t = signTex(txt, '#4a3a2b', '#e9dcc0', vert ? 192 : 512, vert ? 512 : 192, vert); const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, .05), new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: lit, roughness: .8 })); m.position.set(...pos); m.rotation.y = ry; m.castShadow = true; g.add(m); return m; };
+export const sign = (g, txt, w, h, pos, ry, vert = true, lit = .15) => { const t = signTex(txt, '#4a3a2b', '#e9dcc0', vert ? 192 : 512, vert ? 512 : 192, vert); const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, .05), new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: lit, roughness: .8 })); m.position.set(...pos); m.rotation.y = ry; m.castShadow = true; g.add(m); return m; };
 const cloth = (g, txt, w, h, pos, ry) => { const t = signTex(txt, '#b9b096', '#1c1712', 256, 640, true), geo = new THREE.PlaneGeometry(w, h, 10, 24), m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: t, side: THREE.DoubleSide, roughness: 1, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: .05 })); m.position.set(...pos); m.rotation.y = ry; m.castShadow = true; m.userData.b = geo.attributes.position.array.slice(); m.userData.h = h; g.add(m); return m; };
 export const waveCloth = (m, t, amp = 1) => { const p = m.geometry.attributes.position, b = m.userData.b, h = m.userData.h; for (let i = 0; i < p.count; i++) { const y = b[i * 3 + 1], k = (h / 2 - y) / h; p.setZ(i, (Math.sin(t * 1.9 + y * 3 + b[i * 3] * 4) * .06 + Math.sin(t * .8) * .09) * k * amp); } p.needsUpdate = true; m.geometry.computeVertexNormals(); };
 
 // 光暈：便宜的體積光
 const glowT = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,255,.55)'); r.addColorStop(.25, 'rgba(255,255,255,.18)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
-const glow = (g, x, y, z, s, col, o = .5) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowT, color: col, blending: THREE.AdditiveBlending, depthWrite: false, opacity: o, fog: false })); m.position.set(x, y, z); m.scale.setScalar(s); g.add(m); return m; };
+export const glow = (g, x, y, z, s, col, o = .5) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowT, color: col, blending: THREE.AdditiveBlending, depthWrite: false, opacity: o, fog: false })); m.position.set(x, y, z); m.scale.setScalar(s); g.add(m); return m; };
 
 // 濕地倒影
 function wet(M, w, d, rep, size, strength, ripples) {
@@ -155,7 +155,7 @@ function wet(M, w, d, rep, size, strength, ripples) {
   });
   Object.assign(m.material, { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }); const u = m.material.uniforms; u.tR.value = M._stone.rough; u.tN.value = M._stone.normalMap; u.uRep.value.copy(rep); m.rotation.x = -Math.PI / 2; return m;
 }
-function ground(M, w, d, m) { const g = new THREE.PlaneGeometry(w, d), mt = M.stone.clone(), rep = new THREE.Vector2(w / m, d / m); for (const k of ['map', 'normalMap']) { mt[k] = mt[k].clone(); mt[k].repeat.copy(rep); } const o = new THREE.Mesh(g, mt); o.rotation.x = -Math.PI / 2; o.receiveShadow = true; return [o, rep]; }
+export function ground(M, w, d, m) { const g = new THREE.PlaneGeometry(w, d), mt = M.stone.clone(), rep = new THREE.Vector2(w / m, d / m); for (const k of ['map', 'normalMap']) { mt[k] = mt[k].clone(); mt[k].repeat.copy(rep); } const o = new THREE.Mesh(g, mt); o.rotation.x = -Math.PI / 2; o.receiveShadow = true; return [o, rep]; }
 
 // ============ 雨夜長街 ============
 export function makeStreet(M, q) {
@@ -217,11 +217,20 @@ export function makeStreet(M, q) {
     expo: 1.12, tick(t) { rm.uniforms.t.value = t; wt.material.uniforms.uT.value = t; flags.forEach((f, i) => waveCloth(f, t + i * 2)); const f = 1 + Math.sin(t * 9) * .04 + Math.sin(t * 23.7) * .035; key.intensity = this.keyI * f; dgl.material.opacity = .33 * f; doorLan.rotation.z = Math.sin(t * 1.3) * .035; flick.forEach((l, i) => l.intensity = 7 * (1 + Math.sin(t * 7 + i * 4) * .06 + Math.sin(t * 17 + i) * .05)); }, keyI: 16 };
 }
 
+// 座位上的圓凳：有人坐下時收起來（人物模型自己帶凳子）
+export const stool = (M, sc, p) => { const k = new Kit(M); k.cyl('rail', .165, .165, .035, 0, .385, 0, 18).cyl('beam', .15, .16, .05, 0, .345, 0, 18); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + .4; k.box('beam', .038, .34, .038, Math.sin(a) * .115, .17, Math.cos(a) * .115, Math.cos(a) * -.1, 0, Math.sin(a) * .1); } k.cyl('beam', .12, .12, .025, 0, .12, 0, 14); const g = k.build(); g.position.set(p.x, 0, p.z); g.rotation.y = p.ry; sc.add(g); return g; }
 // ============ 歸雁樓大堂 ============
+// 樓梯：梯腳 x0、梯頂 x1，中線 z；二樓地板高 UPY
+export const STAIR = { x0: -1.35, x1: 3.95, z: -10.5 }, UPY = 3.3;
 const TABLES = [[-1.75, -1.9, .12], [-2.2, -5.2, -.08], [1.0, -4.3, .1], [-1.9, -8.6, .05], [.6, -7.2, -.12]], FIRE = [2.15, -.75];
 // 不能走的地方：['b', 中心 x, z, 半寬, 半深, 轉角] 或 ['c', x, z, 半徑]
-export const SOLID = [...TABLES.map(([x, z, r]) => ['b', x, z, .77, z < -8 ? .95 : .47, r]), ...[-1, 1].flatMap(s => [0, -3, -6, -9, -12, -15].map(z => ['c', s * 3.55, z, .27])), ['b', 3.45, -4.4, .42, 2.36, 0], ['b', 5.15, -4.4, .24, 2.3, 0], ['b', 1.2, -9.2, 2.3, .74, 0], ['c', FIRE[0], FIRE[1], .36],
+export const SOLID = [...TABLES.map(([x, z, r]) => ['b', x, z, .77, z < -8 ? .95 : .47, r]), ...[-1, 1].flatMap(s => [0, -3, -6, -9, -12, -15].map(z => ['c', s * 3.55, z, .27])), ['b', 3.45, -4.4, .42, 2.36, 0], ['b', 5.15, -4.4, .24, 2.3, 0], ['b', 1.25, STAIR.z, 2.25, .74, 0], ['c', FIRE[0], FIRE[1], .36],
   ...[[-4.7, -1.1, .42], [-4.9, -2, .36], [-4.8, -7.8, .44], [4.7, -9.5, .47], [4.9, -10.6, .4], [3, -12.8, .42], [-4.8, -4.4, .36], [-4.7, -5.3, .33], [-4.75, -6.3, .42], [4.8, -1.3, .48], [-4.3, -10, .4]].map(a => ['c', ...a])];
+// 二樓三間客房的門
+export const UPDOORS = [{ id: 'room3', z: -1.5, n: '雅間' }, { id: 'room2', z: -4.5, n: '地字房' }, { id: 'room1', z: -7.5, n: '天字房' }];
+// 二樓迴廊：中間挑空
+export const UPSOLID = [['b', 0, -5.7, 3.66, 6.42, 0], ...[-1, 1].flatMap(s => [-12, -15].map(z => ['c', s * 3.55, z, .22])), ['c', -4.95, -13.9, .4], ['c', 4.95, -13.95, .42]], UPBOUND = [-5.2, 5.2, -14.7, -.25];
+export const UPSTATIONS = [{ k: 'stand', x: 3.95, z: -3, ry: -Math.PI / 2 }, { k: 'stand', x: -4.0, z: -5.6, ry: Math.PI / 2 }, { k: 'stand', x: -1.6, z: -12.45, ry: 0 }, { k: 'stand', x: 1.4, z: -13.6, ry: .4 }, { k: 'stand', x: -4.7, z: -10.4, ry: 1.2 }];
 export const BOUND = [-5.15, 5.15, -14.6, 3.5];
 // 站位：k 種類（seat 坐、fire 烤火、story 說書、counter 櫃台後、stand 站）、位置、面向（0 朝大門）、t 桌號（同桌兩人可以交談）
 const seat = (t, sx, sz) => { const [x, z, r] = TABLES[t], c = Math.cos(r), n = Math.sin(r); return { k: 'seat', t, x: x + sx * c + sz * n, z: z - sx * n + sz * c, ry: r + (sz > 0 ? Math.PI : 0) }; };
@@ -238,7 +247,8 @@ export function makeHall(M, q) {
   for (let z = 1; z >= -L; z -= 3) { K.box('beam', W, .34, .28, 0, T - .35, z); K.box('beam', .16, .8, .16, 0, T - .1, z); K.box('beam', 3.6, .16, .16, -1.7, T + .02, z, 0, 0, .28).box('beam', 3.6, .16, .16, 1.7, T + .02, z, 0, 0, -.28); }
   for (let x = -5; x <= 5; x += 1) K.box('dark', .1, .12, L + 4, x, T - .1, -L / 2 + 2); K.box('plank', W, .05, L + 4, 0, T + .4, -L / 2 + 2);
   // 二樓迴廊（兩側＋後方）
-  for (const s of [-1, 1]) { K.box('plank', 2, .1, L, s * 4.5, F, -L / 2); K.box('beam', .22, .3, L, s * 3.55, F - .05, -L / 2); K.push(s * 3.52, F + .05, -L / 2 + (s > 0 ? 0 : 0), Math.PI / 2).railing(L, .9).pop(); for (let z = -1.5; z > -L; z -= 3) { K.push(s * (W / 2 - .12), F + 1.45, z, -s * Math.PI / 2).lattice(1.5, 1.1, R() < .5, 6, 5).pop(); } }
+  for (const s of [-1, 1]) { K.box('plank', 2, .1, L, s * 4.5, F, -L / 2); K.box('beam', .22, .3, L, s * 3.55, F - .05, -L / 2); if (s < 0) K.push(s * 3.52, F + .05, -L / 2, Math.PI / 2).railing(L, .9).pop(); else for (const [a, b] of [[0, STAIR.z + .72], [STAIR.z - .72, -L + 3]]) K.push(3.52, F + .05, (a + b) / 2, Math.PI / 2).railing(a - b, .9).pop(); K.push(s * 4.5, F + .05, -.03).railing(1.95, .9).pop();
+    for (let z = -1.5, i = 0; z > -L; z -= 3, i++) { const rm = s > 0 && UPDOORS.find(d => d.z === z); if (!rm) { K.push(s * (W / 2 - .12), F + 1.45, z, -s * Math.PI / 2).lattice(1.5, 1.1, R() < .5, 6, 5).pop(); continue; } K.push(W / 2 - .1, F + .05, z, -Math.PI / 2); for (const q of [-1, 1]) { K.box('beam', .13, 2.25, .16, q * .72, 1.12, .03); K.push(q * .33, .02, .02).box('plank', .64, .95, .05, 0, .5, 0).pop(); K.push(q * .33, 1.5, .02).lattice(.58, 1.02, true, 4, 6).pop(); } K.box('beam', 1.6, .15, .18, 0, 2.27, .03).box('dark', 1.4, .06, .12, 0, .05, .03); K.pop(); } }
   K.box('plank', 7.2, .1, 3, 0, F, -L + 1.5).box('beam', 7.2, .32, .24, 0, F - .05, -L + 3); K.push(0, F + .05, -L + 3).railing(7, .9).pop();
   for (const x of [-2.3, 0, 2.3]) K.push(x, F + 1.45, -L + .14).lattice(1.5, 1.3, x !== 0, 6, 6).pop(); for (const x of [-2.4, 2.6]) K.push(x, 1.7, -L + .14).lattice(1.7, 1.5, true, 7, 6).pop(); K.push(0, 0, -L + .14); for (const s of [-1, 1]) K.push(s * .55, .05, 0).door(1.05, 2.3).pop(); K.pop();
   // 左牆窗、板壁
@@ -248,7 +258,7 @@ export function makeHall(M, q) {
   // 火盆
   K.push(FIRE[0], 0, FIRE[1]); K.lathe('iron', [[0, .2], [.2, .2], [.3, .32], [.33, .42], [.3, .42], [.26, .34], [0, .3]], 0, 0, 0, 22); for (let i = 0; i < 3; i++) { const a = i * 2.1; K.box('iron', .035, .34, .035, Math.sin(a) * .22, .15, Math.cos(a) * .22, Math.cos(a) * -.25, 0, Math.sin(a) * .25); } for (let i = 0; i < 26; i++) { const a = i * 2.4, q = .05 * Math.sqrt(i); K.add('dark', new THREE.DodecahedronGeometry(R(.028, .045), 0), Math.sin(a) * q, .36 + R(0, .035), Math.cos(a) * q, a); } K.pop();
   // 樓梯
-  K.push(1.3, 0, -9.2); const ns2 = 15, run = 4.3; for (let i = 0; i < ns2; i++) { const x = 1.9 - run * 0 + (i - ns2) * .0, X = -2.2 + i * run / ns2, Y = (i + 1) * F / ns2; K.box('rail', run / ns2 + .05, .06, 1.25, X, Y - .03, 0).box('plank', .03, F / ns2, 1.2, X - run / ns2 / 2, Y - F / ns2 / 2, 0); for (const z of [-.62, .62]) if (i % 1 === 0) K.box('rail', .035, .85, .035, X, Y + .42, z); }
+  K.push(1.3, 0, STAIR.z); const ns2 = 15, run = 4.3; for (let i = 0; i < ns2; i++) { const x = 1.9 - run * 0 + (i - ns2) * .0, X = -2.2 + i * run / ns2, Y = (i + 1) * F / ns2; K.box('rail', run / ns2 + .05, .06, 1.25, X, Y - .03, 0).box('plank', .03, F / ns2, 1.2, X - run / ns2 / 2, Y - F / ns2 / 2, 0); for (const z of [-.62, .62]) if (i % 1 === 0) K.box('rail', .035, .85, .035, X, Y + .42, z); }
   const ang = Math.atan2(F, run), sl = Math.hypot(F, run); for (const z of [-.64, .64]) K.box('beam', sl, .3, .07, -.15, F / 2 - .02, z, 0, 0, ang).box('rail', sl, .07, .09, -.15, F / 2 + .95, z, 0, 0, ang).box('beam', .14, 1.35, .14, -2.4, .67, z); K.pop();
   // 櫃台與後方酒架
   K.push(4.0, 0, -4.4); K.box('plank', .12, 1.02, 4.4, -.75, .51, 0).box('rail', .75, .07, 4.7, -.55, 1.06, 0); for (let z = -2.1; z <= 2.1; z += .84) K.box('beam', .06, 1, .09, -.82, .5, z); K.box('beam', .06, .1, 4.4, -.82, .93, 0).box('beam', .06, .12, 4.4, -.82, .08, 0);
@@ -258,20 +268,21 @@ export function makeHall(M, q) {
   // 桌椅
   const spots = []; for (const [x, z, r] of TABLES) { K.table(x, z, r, z < -8 ? [-1, 1] : []); spots.push([x, z]); }
   for (const [x, z, s] of [[-4.7, -1.1, 1.5], [-4.9, -2, 1.2], [-4.8, -7.8, 1.6], [4.7, -9.5, 1.7], [4.9, -10.6, 1.4], [3, -12.8, 1.5]]) K.jar(x, 0, z, s, 'clay', true); K.barrel(-4.8, -4.4, 1.1).barrel(-4.7, -5.3).crate(-4.75, 0, -6.3, .6, .3).crate(4.8, 0, -1.3, .7, .2).basket(-4.3, -10, 1.3);
+  K.jar(-4.95, F + .05, -13.9, 1.3, 'clay', true).crate(4.95, F + .05, -13.95, .6, .3); lamp(4.55, F + 2.35, -6, .85, .5); lamp(-4.55, F + 2.35, -9, .85, .5); lamp(4.55, F + 2.35, -12.2, .85, .5);
   lamp(0, 4.5, -3.2, 1.5, 1.4); lamp(.2, 4.4, -8.6, 1.2, 1.4); lamp(-3.2, 2.45, -3, 1); lamp(3.0, 2.45, -3, 1); lamp(3.0, 2.45, -6.05, 1); lamp(-3.2, 2.4, -9, 1); lamp(-2, 2.4, -12.2, .9); lamp(2, 2.4, -12.2, .9);
   K.push(-1.55, .79, -1.75).cyl('iron', .05, .07, .03, 0, .015, 0).cyl('cloth', .016, .02, .14, 0, .09, 0, 8).pop(); const fl = new THREE.Mesh(new THREE.SphereGeometry(.018, 8, 8), M.flame); fl.scale.y = 2.4; fl.position.set(-1.55, .99, -1.75); sc.add(fl); glow(sc, -1.55, 1, -1.75, .9, 0xffa850, .5);
   const ember = new THREE.Group(); for (let i = 0; i < 9; i++) { const e = new THREE.Mesh(new THREE.DodecahedronGeometry(R(.02, .034), 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, .9, .16) })); const a = i * 2.4, q = .055 * Math.sqrt(i); e.position.set(FIRE[0] + Math.sin(a) * q, .395, FIRE[1] + Math.cos(a) * q); ember.add(e); } sc.add(ember); const fgl = glow(sc, FIRE[0], .5, FIRE[1], 1.7, 0xff8a3c, .5), fl2 = new THREE.PointLight(0xff8a3c, 3.4, 4.2, 1.7); fl2.position.set(FIRE[0], .75, FIRE[1]); sc.add(fl2);
   // 座位上的圓凳：有人坐下時收起來（人物模型自己帶凳子）
-  const stools = STATIONS.filter(p => p.k === 'seat').map(p => { const k = new Kit(M); k.cyl('rail', .165, .165, .035, 0, .385, 0, 18).cyl('beam', .15, .16, .05, 0, .345, 0, 18); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + .4; k.box('beam', .038, .34, .038, Math.sin(a) * .115, .17, Math.cos(a) * .115, Math.cos(a) * -.1, 0, Math.sin(a) * .1); } k.cyl('beam', .12, .12, .025, 0, .12, 0, 14); const g = k.build(); g.position.set(p.x, 0, p.z); g.rotation.y = p.ry; sc.add(g); return g; });
-  sc.add(K.build()); const flags = [cloth(sc, '客棧', .75, 1.8, [-3.35, 4.35, -.9], .35), cloth(sc, '歸雁', .6, 1.6, [3.4, 4.6, -7.4], -.4)]; sign(sc, '歸雁樓', 2.1, .62, [0, F - .02, -L + 3.16], 0, false, .3); sign(sc, '不賒帳', .3, 1, [5.33, 1.6, -1.6], -Math.PI / 2, true, .1);
+  const stools = STATIONS.filter(p => p.k === 'seat').map(p => stool(M, sc, p));
+  sc.add(K.build()); const flags = [cloth(sc, '客棧', .75, 1.8, [-3.35, 4.35, -.9], .35), cloth(sc, '歸雁', .6, 1.6, [3.4, 4.6, -7.4], -.4)]; sign(sc, '歸雁樓', 2.1, .62, [0, F - .02, -L + 3.16], 0, false, .3); for (const d of UPDOORS) sign(sc, d.n, .3, .78, [W / 2 - .22, F + 1.62, d.z + 1.0], -Math.PI / 2, true, .3); sign(sc, '灶房', .62, .24, [0, 2.62, -L + .2], 0, false, .25); sign(sc, '不賒帳', .3, 1, [5.33, 1.6, -1.6], -Math.PI / 2, true, .1);
   const hemi = new THREE.HemisphereLight(0x6fe0cc, 0x123f39, 1.25); sc.add(hemi); const fk = []; const key = new THREE.SpotLight(0xcdf2dc, 60, 20, 1.15, .7, 1.7); key.position.set(0, 4.35, -3.2); key.target.position.set(-.3, 0, -3.8); key.castShadow = true; key.shadow.mapSize.setScalar(q.shadow); key.shadow.bias = -.001; key.shadow.normalBias = .02; key.shadow.radius = 4; sc.add(key, key.target);
-  [[0, 4.5, -3.2, 14], [.2, 4.3, -8.6, 26], [-3.1, 2.3, -3, 7], [2.9, 2.3, -4.4, 12], [-3.1, 2.3, -9, 9], [0, 2.4, -12.2, 12]].slice(0, q.lights + 1).forEach(p => { const l = new THREE.PointLight(0xc4efdc, p[3], 12, 1.7); l.position.set(p[0], p[1], p[2]); l.userData.i = p[3]; sc.add(l); fk.push(l); }); for (const p of [[-3.2, 2.2, -2.9], [2.9, 2.2, -3], [0, 4.2, -3.2]]) { const l = new THREE.PointLight(0xff9a3c, 3.2, 2.6, 1.6); l.position.set(...p); sc.add(l); }
+  if (q.lights > 3) for (const [x, z] of [[4.5, -6], [-4.5, -9], [4.5, -12.2]]) { const l = new THREE.PointLight(0xffa552, 2.6, 4.6, 1.6); l.position.set(x, F + 2.2, z); sc.add(l); } [[0, 4.5, -3.2, 14], [.2, 4.3, -8.6, 26], [-3.1, 2.3, -3, 7], [2.9, 2.3, -4.4, 12], [-3.1, 2.3, -9, 9], [0, 2.4, -12.2, 12]].slice(0, q.lights + 1).forEach(p => { const l = new THREE.PointLight(0xc4efdc, p[3], 12, 1.7); l.position.set(p[0], p[1], p[2]); l.userData.i = p[3]; sc.add(l); fk.push(l); }); for (const p of [[-3.2, 2.2, -2.9], [2.9, 2.2, -3], [0, 4.2, -3.2]]) { const l = new THREE.PointLight(0xff9a3c, 3.2, 2.6, 1.6); l.position.set(...p); sc.add(l); }
   const fill = new THREE.PointLight(0x9af5e0, 24, 12, 1.5); fill.position.set(.9, 2.5, 2.7); sc.add(fill);
   // 白天：窗紙透亮，左側和大門的窗子斜斜照進來
   const sun = new THREE.DirectionalLight(0xc9f3e6, 0); sun.position.set(-7, 6.5, -1); sun.target.position.set(0, 0, -4); sc.add(sun, sun.target); const dayL = [[-4.6, 2, -1.5], [-4.6, 2, -7.5], [0, 2.4, 3.2]].map(p => { const l = new THREE.PointLight(0xbff0e2, 0, 9, 1.5); l.position.set(...p); sc.add(l); return l; });
   const bm = new THREE.ShaderMaterial({ uniforms: { o: { value: 0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 v;uniform float o;void main(){float a=smoothstep(0.,.25,v.x)*smoothstep(1.,.75,v.x)*pow(v.y,1.6)*(.75+.25*sin(v.x*38.));gl_FragColor=vec4(vec3(.42,.8,.7)*a*o,1.);}' });
   const beams = new THREE.Group(); for (const z of [-1.5, -4.5, -7.5, -10.5, -13.5]) { const g = new THREE.PlaneGeometry(1.6, 3.4), m = new THREE.Mesh(g, bm); g.translate(0, -1.7, 0); m.rotation.set(0, Math.PI / 2, 0); const h = new THREE.Group(); h.position.set(-5.3, 2.45, z); h.rotation.z = .86; h.add(m); beams.add(h); } beams.visible = false; sc.add(beams);
-  return { sc, spots, key, hemi, stools, ember, light: 0, setDay(k) { this.light = k; hemi.intensity = 1.25 + .75 * k; sun.intensity = 1.15 * k; dayL.forEach(l => l.intensity = 13 * k); bm.uniforms.o.value = .5 * k; beams.visible = k > .01; M.paperDim.emissiveIntensity = .1 + 1.15 * k; this.warm = 1 - .1 * k; this.lamp = 1 - .55 * k; }, lamp: 1, tick(t) { const ff = 1 + Math.sin(t * 9) * .1 + Math.sin(t * 23) * .08; fl2.intensity = 3.4 * ff; fgl.material.opacity = .42 * ff; flags.forEach((f, i) => waveCloth(f, t * .5 + i * 3, .35)); fk.forEach((l, i) => l.intensity = l.userData.i * this.dim * this.lamp * (1 + Math.sin(t * 6 + i * 4) * .05 + Math.sin(t * 15 + i) * .04)); key.intensity = 60 * this.dim * (1 - .25 * this.light); }, dim: 1, warm: 1, expo: 1.2 };
+  return { sc, spots, key, hemi, seats: STATIONS.filter(p => p.k === 'seat'), stools, ember, light: 0, setDay(k) { this.light = k; hemi.intensity = 1.25 + .75 * k; sun.intensity = 1.15 * k; dayL.forEach(l => l.intensity = 13 * k); bm.uniforms.o.value = .5 * k; beams.visible = k > .01; M.paperDim.emissiveIntensity = .1 + 1.15 * k; this.warm = 1 - .1 * k; this.lamp = 1 - .55 * k; }, lamp: 1, tick(t) { const ff = 1 + Math.sin(t * 9) * .1 + Math.sin(t * 23) * .08; fl2.intensity = 3.4 * ff; fgl.material.opacity = .42 * ff; flags.forEach((f, i) => waveCloth(f, t * .5 + i * 3, .35)); fk.forEach((l, i) => l.intensity = l.userData.i * this.dim * this.lamp * (1 + Math.sin(t * 6 + i * 4) * .05 + Math.sin(t * 15 + i) * .04)); key.intensity = 60 * this.dim * (1 - .25 * this.light); }, dim: 1, warm: 1, expo: 1.2 };
 }
 
 // ============ 掌櫃房的小窗 ============
