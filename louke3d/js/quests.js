@@ -6,7 +6,7 @@ import { questProp } from './rooms.js';
 import { UPY, STATIONS } from './world.js';
 import { tip } from './tips.js';
 
-const TIP = 1;   // 好感到 1 就會開口（原作是 2；這裡只有三天）
+const TIP = 2;   // 好感到 2 就會開口
 // 要去某個地方做的步驟：at 站的位置，pos 東西在哪裡。room2 用房間自己的座標
 const SPOT = {
   shen1: ['yard', [-3.75, .3, -2.55], [-3.15, -2.0]], zhou1: ['yard', [-1.15, .8, -4.75], [-1.2, -3.7]], he1: ['yard', [3.9, .6, 4.55], [2.85, 4.4]], tou1: ['yard', [-2.45, .12, -3.75], [-1.95, -3.3]], gu1: ['woodshed', [-1.45, .5, .85], [-.75, .7]], ye1: ['room2', [-2.5, .85, 1.45], [-1.3, 1.45]],
@@ -83,7 +83,7 @@ export function makeQuests(E) {
     s.step++; if (s.step >= q.steps.length) { s.done = true; s.day = G.day; await reward(q, s); } else toast(E.cond(step.hint).replace('{any:he,ye,yagu}', ['he', 'ye', 'yagu'].filter(isIn).map(k => P[k].name).join('、') || '樓裡的人')); dressAll();
   }
   function give(c) { const G = g0(); if (c.item?.talisman) { G.talisman += c.item.talisman; toast(`得到硃砂符 ${c.item.talisman} 張`); } if (c.item?.peach) { G.peach = (G.peach || 0) + c.item.peach; toast(`得到桃木釘 ${c.item.peach} 根`); } if (c.coins) G.coins += c.coins; if (c.fillSalt) { G.saltUp = 2; toast('往後每夜多兩份鹽'); } E.hud(); }
-  function leave(id) { const p = ppl(id); p.st = 'left'; p.endDay = g0().day; for (const q of Object.values(E.places)) { const n = q.npcs.find(n => n.p === p); if (n) { q.npcs.splice(q.npcs.indexOf(n), 1); if (n.st) n.st.by = null; X.drop(n.a); n.a.group.removeFromParent(); for (const b of q.blobs) if (b[1] === n) b[0].removeFromParent(); } for (const b of q.bags) if (b.p === p) b.g.removeFromParent(); q.bags = q.bags.filter(b => b.p !== p); } }
+  function leave(id) { const p = ppl(id); p.st = 'left'; p.endDay = g0().day; E.story.leave(p, 'left'); for (const q of Object.values(E.places)) { const n = q.npcs.find(n => n.p === p); if (n) { q.npcs.splice(q.npcs.indexOf(n), 1); if (n.st) n.st.by = null; X.drop(n.a); n.a.group.removeFromParent(); for (const b of q.blobs) if (b[1] === n) b[0].removeFromParent(); } for (const b of q.bags) if (b.p === p) b.g.removeFromParent(); q.bags = q.bags.filter(b => b.p !== p); } }
   async function porridge() {
     const X1 = S.porridge, l = E.here(g0()), no = l.filter(p => p.fake && Math.random() < .7), yes = l.filter(p => !no.includes(p)), names = l => l.map(nm).join('、'); if (yes.length) await say('', X1.drank.replace('{names}', names(yes)), true); if (no.length) { no.forEach(p => E.note(p, X1.note)); await say('', X1.refused.replace('{names}', names(no)), true); } else await say('', X1.none, true); if (isIn('qin')) await say('', X1.after, true);
   }
@@ -105,9 +105,9 @@ export function makeQuests(E) {
     dress(zone); const at3 = a => { if (!room) return a; const w = room.w(a[0], a[2]); return [w.x, a[1] + (room.y || 0), w.z]; }; if (v.prop && !(dressed.hall || []).length) { const o = questProp(X.mats(), v.prop), p = PROPS.find(p => p[1] === v.prop); o.position.set(...p[2]); o.rotation.y = p[3]; q.sc.sc.add(o); saved.prop = o; } if (v.night) { const n = at3(v.night); W0.setNight(true); W0.hand = { p: E.V3(...n), t: E.V3(cast[0][1], .6, cast[0][2]), i: 30 }; q.sc.peek.position.set(...n); q.sc.peek.distance = 5; q.sc.peek.intensity = 3.2; saved.night = true; }
     const [p, l, f, to] = [at3(v.cam[0]), at3(v.cam[1]), v.cam[2], at3(v.cam[3])]; $('hud').classList.remove('on'); { const sad = ['shen', 'wang', 'chen', 'qian', 'doctor', 'tou', 'han'].some(k => VIG[k] === v); E.snd.where(v.at); E.snd.tune(v === VIG.su ? 'quiet' : `town:${sad ? 'elegy' : 'vow'}:day`); E.cast = cast.map(c => ({ id: c[0], p: ppl(c[0]), mode: 'at', pos: { x: c[1], y, z: c[2] }, a: { move: c[4] } })); } view(p, l, f, { cut: 1, par: .5, sway: .5 }); await sleep(60); view(to, l, f, { k: .22, par: .5, sway: .5 }); await fade(0, .8);
   }
-  async function hide() {
+  async function hide(stay) { // stay：收完停在黑畫面
     if (!saved) return; const s = saved; saved = null; await fade(1, .45); X.hideDialog(); if (s.night) E.W.setNight(false); if (s.prop) s.prop.removeFromParent(); for (const b of s.back) { b.parent ? b.parent.add(b.a.group) : b.a.group.removeFromParent(); b.a.group.position.copy(b.p); b.a.group.rotation.set(0, b.r, 0); b.a.play(b.m, 0); b.a.glow(1.95); } for (const a of s.add) { X.drop(a); a.group.removeFromParent(); } for (const [o, v] of s.vis) o.visible = v;
-    E.W.look(s.zone); E.W.snap(); view([s.C.p.x, s.C.p.y, s.C.p.z], [s.C.l.x, s.C.l.y, s.C.l.z], s.C.f, { cut: 1, par: s.C.par, sway: s.C.sway }); E.cut = false; E.cast = null; E.snd.place(/^(room|up)/.test(E.whereN()) ? 'hall' : E.whereN(), false, g0().half); $('hud').classList.add('on'); await fade(0, .5);
+    E.W.look(s.zone); E.W.snap(); view([s.C.p.x, s.C.p.y, s.C.p.z], [s.C.l.x, s.C.l.y, s.C.l.z], s.C.f, { cut: 1, par: s.C.par, sway: s.C.sway }); E.cut = false; E.cast = null; if (stay) return; E.snd.place(/^(room|up)/.test(E.whereN()) ? 'hall' : E.whereN(), false, g0().half); $('hud').classList.add('on'); await fade(0, .5);
   }
 
   // ---- 頭上的記號、住客簿、隔天與結局 ----
@@ -118,9 +118,9 @@ export function makeQuests(E) {
   // 當天完成的託付，在晚飯桌上的後續
   function after() { const o = []; for (const q of S.quests) { const s = Q()[q.id], a = S.questAfter[q.id]; if (!s?.done || s.day !== g0().day || s.told || !a) continue; if (![...a.who, ...((a.whoChoice || {})[s.choice || 0] || [])].every(isIn)) continue; s.told = 1; const t = Array.isArray(a.text) ? a.text[q.id === 'ye' ? 1 : s.choice || 0] : a.text; if (t) o.push(t.replace(/【秦：(.*?)】/g, isIn('qin') ? '$1' : '')); } return o; }
   // 清晨：要找的人不在了，事情就辦不成
-  function lost(G) { const o = []; for (const q of S.quests) { const s = (G.quests ||= {})[q.id]; if (!s || s.done || s.broken || !s.step) continue; const st = id => ['in', 'locked'].includes(G.ppl[id]?.st) || G.ppl[id]?.st === 'out' && G.order.slice(G.day).some(l => l.includes(id)), l = [...q.steps.slice(s.step).map(x => x.at).filter(l => !l.some(loc)), ...(q.needs || []).map(k => [k])], m = !st(q.owner) ? [q.owner] : l.find(g => !g.some(st)); if (!m) continue; s.broken = true; o.push(S.questLost.replace(/\{t\}/g, q.title).replace(/\{n\}/g, nm(G.ppl[q.owner])).replace(/\{x\}/g, nm(G.ppl[m[0]]))); } return o; }
+  function lost(G) { const o = []; for (const q of S.quests) { const s = (G.quests ||= {})[q.id]; if (!s || s.done || s.broken || !s.step) continue; const st = id => ['in', 'locked'].includes(G.ppl[id]?.st) || G.ppl[id]?.st === 'out' && G.order.slice(G.day).some(l => l.includes(id)) || G.ppl[id]?.back, l = [...q.steps.slice(s.step).map(x => x.at).filter(l => !l.some(loc)), ...(q.needs || []).map(k => [k])], m = !st(q.owner) ? [q.owner] : l.find(g => !g.some(st)); if (!m) continue; s.broken = true; o.push(S.questLost.replace(/\{t\}/g, q.title).replace(/\{n\}/g, nm(G.ppl[q.owner])).replace(/\{x\}/g, nm(G.ppl[m[0]]))); } return o; }
   function epilogues(G) {
     const ok = id => G.ppl[id]?.st === 'in' && !G.ppl[id].fake, f = G.flags || {}, lv = (G.lovers || []).filter(ok), o = []; for (const e of S.epilogues) if (e.flag && f[e.flag] && e.need.every(ok)) o.push((e.title ? `〈${e.title}〉\n` : '') + (e.lover && lv.find(k => e.lover[k]) ? e.lover[lv.find(k => e.lover[k])] : e.text)); if (f.wangGrave && ok('wang')) o.push('雨停以後，你陪王嫂去了一趟亂葬崗。\n她在一棵老槐樹下站了很久，把那顆桂花糖，埋進了土裡。'); for (const k of lv) if (S.loverEnd[k]) o.push(S.loverEnd[k]); return o.map(t => E.cond(t));
   }
-  return { options, spots, dress, marks, html, after, lost, epilogues, at, run, show, hide, VIG, SPOT, PROPS, get busy() { return !!saved; } };
+  return { leave, options, spots, dress, marks, html, after, lost, epilogues, at, run, show, hide, VIG, SPOT, PROPS, get busy() { return !!saved; } };
 }
