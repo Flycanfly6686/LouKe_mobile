@@ -104,7 +104,7 @@ function newGame() {
   const l = shuffle(Object.keys(P).filter(k => P[k].kind === 'guest')), order = [l.slice(0, 5), l.slice(5, 10), l.slice(10)], swap = (id, n) => { const a = order.findIndex(x => x.includes(id)); if (a === n) return; const i = order[a].indexOf(id), j = order[n].findIndex(x => x !== 'han'); [order[a][i], order[n][j]] = [order[n][j], order[a][i]]; };
   swap('han', 2); if (!order[0].includes('zhou') && !order[0].includes('su')) swap(Math.random() < .5 ? 'zhou' : 'su', 0); order.forEach(shuffle);   // 韓捕快的路引是初十簽的，第三夜才會到
   const ppl = {}; for (const k of Object.keys(P)) ppl[k] = person(k); for (const k of ['afu', 'qin', 'yagu']) ppl[k].st = 'in';
-  return { v: 1, day: 0, phase: 'night', order, ppl, coins: 300, lock: 1, talisman: 1, oil: 2, salt: 2, done: [], got: {}, freeChat: [], seen: [], ap: 0, half: 0 };
+  return { v: 1, day: 0, phase: 'night', order, ppl, coins: 300, lock: 1, talisman: 1, oil: 2, salt: 2, done: [], got: {}, freeChat: [], seen: [], ap: 0, half: 0, quests: {}, flags: {}, lovers: [], peach: 0 };
 }
 async function play(g) {
   G = window.__G = g; if (!st.hall) return;
@@ -116,10 +116,10 @@ async function play(g) {
 }
 const noticeHtml = () => `<h2>霜渡縣衙　告示</h2><p>近日畫皮作祟，混跡行旅之中，夜叩店門，假作投宿。</p><p>經仵作驗得，今夜畫皮者有破綻三端：</p><p class="rule">其一，${G.tells.eye.notice}</p><p class="rule">其二，${G.tells.hand.notice}</p><p class="rule">其三，${G.tells.doc.notice}</p><p>畫皮未必盡顯其形，凡見一端，即可斷之。</p><p class="note">${D.era}${today()}</p><div class="seal">霜渡<br>縣印</div><button class="ok" data-x>收起</button>`;
 $('b-notice').onclick = () => G.phase === 'day' ? day.book() : panel(noticeHtml(), 'paper');
-function docHtml(p) { const d = P[p.id].doc, b = p.fake && p.tell === 'doc' ? G.tells.doc.id : '', r = (a, v) => `<p><span>${a}</span>${v}</p>`; return `<h2>路　引</h2>${r('姓名', d.name)}${r('籍貫', d.from)}${r('年歲', d.age)}${r('面貌', b === 'face' ? d.faceBad : d.face)}${r('事由', d.purpose)}${r('簽發', D.era + (b === 'date' ? d.dateBad : d.date))}<p class="note">右給沿途關津，驗明放行。今日是${D.era}${today()}。</p><div class="seal ${b === 'seal' ? 'bad' : ''}">${d.seal.replace('\n', '<br>')}</div><button class="ok" data-x>交還</button>`; }
+function docHtml(p) { const d = P[p.id].doc, b = p.fake && p.tell === 'doc' ? G.tells.doc.id : '', r = (a, v) => `<p><span>${a}</span>${v}</p>`; return `<h2>路　引</h2>${r('姓名', d.name)}${r('籍貫', d.from)}${r('年歲', d.age)}${r('面貌', b === 'face' ? d.faceBad : d.face)}${r('事由', d.purpose)}${r('簽發', D.era + (b === 'date' ? d.dateBad : d.date))}<p class="note">右給沿途關津，驗明放行。今日是${D.era}${today()}。</p><div class="seal ${b === 'seal' ? 'bad' : ''}">${d.seal.replace('\n', '<br>')}</div>${G.flags?.sealCopy ? `<p class="note">你對過韓捕快留下的拓本：${b === 'seal' ? '印文不對，這枚印是假的。' : '印文相符。'}</p>` : ''}<button class="ok" data-x>交還</button>`; }
 
 async function night() {
-  const n = G.day, ids = G.order[n], nf = Math.random() < .5 ? 2 : 3, fk = shuffle([...ids]).slice(0, nf); Object.assign(G, { oil: 2, salt: 2, tells: { eye: rnd(D.tells.eye), hand: rnd(D.tells.hand), doc: rnd(D.tells.doc) } });
+  const n = G.day, ids = G.order[n], nf = Math.random() < .5 ? 2 : 3, fk = shuffle([...ids]).slice(0, nf); Object.assign(G, { oil: 2, salt: 2 + (G.saltUp || 0), tells: { eye: rnd(D.tells.eye), hand: rnd(D.tells.hand), doc: rnd(D.tells.doc) } });
   G.g = ids.map(id => Object.assign(G.ppl[id], person(id), { night: n + 1, asked: new Set() })); const k = shuffle(['eye', 'hand', 'doc']), sly = Math.random() < [.5, .6, .7][n] ? fk[0] : null;   // sly：三端破綻都不顯的，只能靠鹽茶、問話和白天慢慢看
   for (const id of fk) { const p = G.ppl[id]; let t = null; if (id !== sly) { t = k.pop(); if (P[id].blind && t === 'eye') { t = k.pop() || 'doc'; k.push('eye'); } } makeFake(p, t); }
   (async () => { for (const i of ids) try { await loadActor(i, texCap()); } catch { } })();   // 一位一位先下載；真的要用時還沒好，叩門前會等 SFX.setAmbience('quiet'); SFX.setUnease(0); clearFigs(); st.street.setDoor(0); cur = st.street; V.shut({ cut: 1 }); $('hud').classList.remove('on');
@@ -176,15 +176,15 @@ async function scare(p) {
 // 清晨：柴房、門外的人、房錢
 function dawn() {
   const pg = ['雞鳴。\n灶房的火生起來了，天亮了。'], n = p => P[p.id].name; for (const p of Object.values(G.ppl)) if (p.st === 'locked' && p.known) { p.st = 'taken'; G.coins += 150; pg.push(`縣衙一早來了人，把柴房裡的那張皮領走了。\n捕快留下賞銀 150 文，沒有多看一眼。`); }
-  const out = G.g.filter(p => p.st === 'refused'); for (let i = 0; i < out.length; i += 2) pg.push(out.slice(i, i + 2).map(p => `昨夜被你擋在門外的${n(p)}——\n${p.fake ? P[p.id].refusedFake : P[p.id].refusedReal}`).join('\n\n'));
+  pg.push(...day.quest.lost(G)); const out = G.g.filter(p => p.st === 'refused'); for (let i = 0; i < out.length; i += 2) pg.push(out.slice(i, i + 2).map(p => `昨夜被你擋在門外的${n(p)}——\n${p.fake ? P[p.id].refusedFake : P[p.id].refusedReal}`).join('\n\n'));
   let cash = 0, paper = 0, k = 0; const say = [], lab = []; G.paid ||= {}; for (const p of here(G)) { if (P[p.id].kind !== 'guest') continue; const w = S.pay[p.id]; if (!w) { k++; p.fake ? paper += 80 : cash += 80; } else if (p.fake && w.fakeText) { say.push(w.fakeText.replace(/\{n\}/g, n(p))); note(p, w.fakeText.replace(/\{n\}/g, n(p))); } else if (!G.paid[p.id]) { G.paid[p.id] = 1; say.push(w.text.replace(/\{n\}/g, n(p)).replace(/（糧食 \+\d）/, '')); } else lab.push(n(p)); }
   if (lab.length) say.push(S.payRepeat.labor.replace('{l}', lab.join('、'))); for (let i = 0; i < say.length; i += 3) pg.push(say.slice(i, i + 3).join('\n')); G.coins += cash;
   pg.push((k ? `你在櫃台點收昨夜的房錢：${k} 位客人，共 ${cash + paper} 文。` + (paper ? `\n可是有 ${paper} 文……摸起來是紙做的。\n樓裡有人付的是冥錢。` : '\n每一枚都是真銅錢。') : '昨夜沒有付現錢的客人。') + `\n你手上還有 ${G.coins} 文。`); return pg;
 }
 async function ending(lost) {
   store('louke3d_save', ''); const all = G.order.flat().map(id => G.ppl[id]).filter(p => p.night), F = fakesIn(G), l = (F.length ? [...shuffle([...F]), ...shuffle(here(G).filter(p => !p.fake))] : shuffle(here(G))).slice(0, 5); await fade(1, .5); await loadHall(l, lost || F.length);
-  await say('', lost ? '樓裡的畫皮多過了活人。牠們不再假裝了。' : F.length ? '第三天的黃昏，大堂裡站滿了人。\n有人在笑。' : '第三天的黃昏，雨停了一會兒。\n你數了兩遍，一個也沒有多，一個也沒有少。', true); hideDialog();
-  const ok = p => p.fake ? !isIn(p) : ['in'].includes(p.st), tn = { eye: '破綻在眼睛', hand: '破綻在雙手', doc: '破綻在路引' }, fate = { in: '留在樓裡', refused: '擋在門外', expelled: '被你趕走', locked: '關在柴房', taken: '縣衙領走' }, good = all.filter(ok).length;
+  await say('', lost ? '樓裡的畫皮多過了活人。牠們不再假裝了。' : F.length ? '第三天的黃昏，大堂裡站滿了人。\n有人在笑。' : '第三天的黃昏，雨停了一會兒。\n你數了兩遍，一個也沒有多，一個也沒有少。', true); hideDialog(); if (!lost) { const ep = day.quest.epilogues(G); if (ep.length) { await fade(1, .8); await narrate(ep); await fade(0, .8); } }
+  const ok = p => p.fake ? !isIn(p) : ['in', 'left'].includes(p.st), tn = { eye: '破綻在眼睛', hand: '破綻在雙手', doc: '破綻在路引' }, fate = { in: '留在樓裡', refused: '擋在門外', expelled: '被你趕走', locked: '關在柴房', taken: '縣衙領走', dead: '死了', left: '離開了' }, good = all.filter(ok).length;
   await panel(`<h2>${lost ? '屠　樓' : F.length ? `樓裡還有 ${F.length} 張畫皮` : '歸雁樓守住了'}</h2><p>${lost ? '那一夜，歸雁樓裡沒有一個人活到天亮，包括你。<br>' : ''}${all.length} 個人叩過門，你看對了 ${good} 個。</p><div class="res">${all.map(p => `<div class="${ok(p) ? 'k' : 'x'}"><b>${esc(P[p.id].name)}</b><i>${p.fake ? '畫皮，' + (p.swap ? `第${N3[p.swap - 1]}夜在樓裡被換掉` : tn[p.tell] || '三端破綻都沒有露') : '活人'}</i><em>${fate[p.st]}</em></div>`).join('')}</div><div class="row"><button data-x>看完了</button></div>`, 'wide lock');
   acts([{ t: '重新開門', c: 'yes', f: async () => { hideDialog(); await fade(1, .6); play(newGame()); } }, { t: '回主畫面', f: async () => { hideDialog(); await cut(title); } }]); $('dialog').classList.add('on', 'bare'); $('who').textContent = $('text').textContent = '';
 }
