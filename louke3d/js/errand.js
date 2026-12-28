@@ -8,8 +8,8 @@ import { rule } from './rules.js';
 import { tip } from './tips.js';
 import SND from './sound.js';
 
-export const FOLK = { xiaoqi: { name: '小七', fullName: '貨郎　小七' }, yu: { name: '余老篙', fullName: '渡口船夫　余老篙' }, wen: { name: '老溫', fullName: '城隍廟祝　老溫' }, zou: { name: '鄒主簿', fullName: '縣衙主簿　鄒主簿' }, heizi: { name: '黑子', fullName: '後院撿回來的狗　黑子' } };
-const TOWN = ['market', 'temple', 'yamen']; const rnd = Math.random, one = a => a[rnd() * a.length | 0], V = (x, y, z) => new THREE.Vector3(x, y, z), sleep = ms => new Promise(r => setTimeout(r, ms));
+export const FOLK = { xiaoqi: { name: '小七', fullName: '貨郎　小七' }, yu: { name: '余老篙', fullName: '渡口船夫　余老篙' }, wen: { name: '老溫', fullName: '城隍廟祝　老溫' }, zou: { name: '鄒主簿', fullName: '縣衙主簿　鄒主簿' }, meng: { name: '孟婆子', fullName: '看墳人　孟婆子' }, heizi: { name: '黑子', fullName: '後院撿回來的狗　黑子' } };
+const TOWN = ['market', 'temple', 'yamen', 'grave']; const rnd = Math.random, one = a => a[rnd() * a.length | 0], V = (x, y, z) => new THREE.Vector3(x, y, z), sleep = ms => new Promise(r => setTimeout(r, ms));
 const GOODS = ['lock', 'talisman', 'peach', 'salt', 'oil', 'mirror', 'mugwort'], KEY = { salt: 'buySalt', oil: 'buyOil' }, SAY = { salt: '今夜多一份鹽茶。', oil: '今夜多照一次臉。', mugwort: '入夜時點上，今晚畫皮不敢動手。', mirror: '叩門時照一下，畫皮在鏡中沒有臉。照到畫皮，鏡子會裂。' };
 const FISH = { crucian: '鯽魚', carp: '鯉魚', eel: '鰻魚', catfish: '鯰魚', coins: '一串銅錢', sandal: '一隻破草鞋', paper: '泡爛的紙錢', shoe: '一隻紅繡鞋' }, BAIT = 10, FED = 1.4;
 
@@ -23,7 +23,7 @@ export function makeErrand(E, quest) {
   }
   function clear() { tok++; for (const id in folk) { const f = folk[id]; X.drop(f.a); f.a.group.removeFromParent(); f.a.group.rotation.set(0, 0, 0); delete folk[id]; } }
   function tick() { const v = E.W?.vis.has('market'); for (const id in folk) { const f = folk[id]; f.a.group.visible = v && !E.cut; const d = Math.hypot(E.F.x - f.pos.x, E.F.z - f.pos.z); f.a.look = d < 4.2 ? E.eye : null; f.a.lookK = 3; f.a.lookMax = .95; } region(); }
-  let reg = ''; function region() { const w = who(), r = ['market', 'ferry', 'temple', 'yamen'].includes(w) ? w : ''; if (r === reg) return; const old = reg; reg = r; if (r === 'temple' || r === 'yamen') { tip(r); return; } if (!r) { if (old) back(); return; } E.hud(); SND.place(r, false, g().half); tip(r); }
+  let reg = ''; function region() { const w = who(), r = ['market', 'ferry', 'temple', 'yamen', 'grave'].includes(w) ? w : ''; if (r === reg) return; const old = reg; reg = r; if (r === 'temple' || r === 'yamen' || r === 'grave') { tip(r); return; } if (!r) { if (old) back(); return; } E.hud(); SND.place(r, false, g().half); tip(r); }
   // 回到樓裡：出門辦過事的話，樓裡可能出了事
   function back() { const G = g(), t = today(); if (!t.out || t.told === G.day || rnd() > D.town.trouble) return; t.told = G.day; const l = here(G).filter(p => !p.known), a = one(l); if (rnd() < .5 && G.coins > 20) { const c = 10 + (rnd() * 3 | 0) * 10; G.coins -= c; toast(`櫃台的抽屜被撬開了，少了 ${c} 文。`); if (a) E.clue(`你出門時，櫃台少了 ${c} 文`); } else if (l.length > 1) { const [p, q] = E.shuffle(l); for (const x of [p, q]) x.aff = E.clampA(x.aff - 1); toast(`你不在的時候，${nm(p)}和${nm(q)}吵了一架。`); } E.hud(); }
 
@@ -113,9 +113,9 @@ export function makeErrand(E, quest) {
   }
 
   // ---------- 住客也會出門 ----------
-  const goers = G => G.day < 2 ? [] : here(G).filter(p => D.outing.lines[p.id] && P[p.id].kind === 'guest'), greet = p => { const t = today(), k = 'g' + p.id; if (t[k] === g().day) return null; t[k] = g().day; return D.outing.lines[p.id]; };
+  const goers = G => G.day < 2 ? [] : here(G).filter(p => D.outing.lines[p.id] && P[p.id].kind === 'guest'), greet = (p, z) => { const t = today(), k = 'g' + p.id; if (t[k] === g().day) return null; t[k] = g().day; if (p.fake && z === 'grave' && g().half) { SFX.jolt(); note(p, D.outing.fakeNote); return D.outing.fakeLine.replace(/\{n\}/g, nm(p)); } return D.outing.lines[p.id]; };
   function options(n) { // 在市集遇到老周、陳小六，可以幫一把
-    const p = n.p, s = D.outing.special[p.id], t = today(), o = []; if (p.st === 'in' && !p.fake && s && TOWN.includes(n.nav.room?.id) && !t['sp' + p.id]) o.push({ t: `${s.label}（1 行動）`, c: 'yes', off: g().ap < 1, v: async () => { t['sp' + p.id] = 1; t.out = 1; E.spend(); acts([]); await L(s.intro); const c = await E.ask1('', '你要怎麼做？', s.opts.map(c => ({ t: c.label, off: g().coins < -(c.coins || 0), v: c }))); acts([]); if (c.coins) g().coins += c.coins; if (c.aff) E.aff(p, c.aff); if (c.dossier) g().file = 1; if (c.clue) E.truth.clue(c.clue); E.hud(); await L(c.text); } });
+    const p = n.p, s = D.outing.special[p.id], t = today(), o = []; if (p.st === 'in' && !p.fake && s && TOWN.includes(n.nav.room?.id) && !t['sp' + p.id]) o.push({ t: `${s.label}（1 行動）`, c: 'yes', off: g().ap < 1, v: async () => { t['sp' + p.id] = 1; t.out = 1; E.spend(); acts([]); await L(s.intro); const c = await E.ask1('', '你要怎麼做？', s.opts.map(c => ({ t: c.label, off: g().coins < -(c.coins || 0), v: c }))); acts([]); if (c.coins) g().coins += c.coins; if (c.aff) E.aff(p, c.aff); if (c.dossier) g().file = 1; if (c.sanity) { g().calm = g().day; g().uneasy = 0; } if (c.clue) E.truth.clue(c.clue); E.hud(); await L(c.text); } });
     if (p.id === 'wang' && p.st === 'in' && t.shoe === 2) o.push({ t: D.fishing.wang.label, c: 'yes', off: g().ap < 1, v: async () => { t.shoe = 3; E.spend(); acts([]); const w = D.fishing.wang; if (p.fake) { note(p, w.fakeNote); await L(w.fake); } else { n.a.play(n.a.len('cry') ? 'cry' : 'idle', .5); await L(w.real); E.aff(p, 3); } } }); return o;
   }
 
@@ -133,7 +133,7 @@ export function makeErrand(E, quest) {
     const cam = W(.4, 28.3), aim = V(0, 0, 0), at = v => { const q = B.localToWorld(v.clone()); return q; }; let t = 0; const step = dt => { t += dt; const u = Math.max(0, t - 2.2), s = u * u / (u + 4) * .75; B.position.set(PIER.x + 3.4 + s * .28, WATER + .02 + Math.sin(t * .9) * .03, 31.5 + s); B.rotation.set(0, 2.62, Math.sin(t * .7) * .02); B.rotation.y = .28; B.updateMatrixWorld(true); for (const [a] of A) { const q = at(a.group.userData.off); a.group.position.copy(q); a.group.rotation.set(0, Math.PI + .35, 0); } aim.copy(at(V(0, 1.35, -1.6))); X.C.l.set(aim.x + .2, aim.y - .25, aim.z); }; tw.add(step); step(.01); view([cam.x, 1.70, cam.z], [aim.x + .2, aim.y - .25, aim.z], 40, { cut: 1, par: .6, sway: .6 }); SND.place('ferry', false, g().half); SND.tune('town:elegy:day'); await sleep(80); view([cam.x + .5, 1.70, cam.z + .9], [aim.x + .2, aim.y - .25, aim.z], 40, { k: .5, par: .6, sway: .6 }); await fade(0, 1.2); for (const [a] of A) if (a.len('wave') && !go.find(p => p.id === a.id)?.fake) a.play('wave', .5);
     for (const p of go) await say('', (p.fake ? F.sentFake : F.sent).replace(/\{n\}/g, nm(p)), true); await fade(1, .9); X.hideDialog(); tw.delete(step); B.userData.go = 0; B.position.copy(p0); B.rotation.copy(r0); for (const [a, own, par, pos, ry, mv] of A) { if (own) { par?.add(a.group); a.group.position.copy(pos); a.group.rotation.set(0, ry, 0); a.play(mv, 0); } else { X.drop(a); a.group.removeFromParent(); a.group.rotation.set(0, 0, 0); } } for (const [o, v] of shown) o.visible = v; E.W.look('hall'); E.W.snap(); E.cut = false; SND.place('hall', false, g().half); $('hud').classList.add('on'); await fade(0, .8);
   }
-  const dest = p => { const z = D.outing.places[p.id]; return TOWN.includes(z) ? z : 'market'; };
+  const dest = p => { if (p.fake && g().half && rnd() < .5) return 'grave'; const z = D.outing.places[p.id]; return TOWN.includes(z) ? z : 'market'; };
   function dawn(G) { const pg = []; if (G.paperWin) { const p = Math.min(G.paperWin, G.coins); G.coins -= p; G.paper = (G.paper || 0) + G.paperWin; pg.push(D.cups.paperBack.replace('{p}', G.paperWin).replace('夜市贏來', '昨天在賭攤贏來')); G.paperWin = 0; } if (G.boatFake === 1) { G.boatFake = 2; pg.push(D.ferry.after.split('\n')[0] + '\n（你放走的，有一張是畫皮。）'); } return pg; }
   return { stage, clear, tick, spots, options, greet, goers, dest, mirror, lastBoat, depart, dawn, folk, D, get state() { return today(); }, cups, fishing };
 }

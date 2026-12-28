@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Kit, ground, glow, sign, makeRain } from './world.js';
 
 let seed = 77; const R = (a = 0, b = 1) => { seed = (seed * 16807) % 2147483647; return a + (b - a) * (seed / 2147483647); }, V = (x, y, z) => new THREE.Vector3(x, y, z);
-const branch = (K, a, b, r0, r1, bend = .2) => { const c = new THREE.CatmullRomCurve3([a, a.clone().lerp(b, .35).add(V(R(-bend, bend), R(0, bend), R(-bend, bend))), a.clone().lerp(b, .7).add(V(R(-bend, bend), R(0, bend), R(-bend, bend))), b]), g = new THREE.TubeGeometry(c, 16, 1, 9), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = Math.floor(i / 10) / 16, o = c.getPointAt(Math.min(1, k)), r = (r0 + (r1 - r0) * k) * (1 + .1 * Math.sin(i * 2.7)); p.setXYZ(i, o.x + (p.getX(i) - o.x) * r, o.y + (p.getY(i) - o.y) * r, o.z + (p.getZ(i) - o.z) * r); } g.computeVertexNormals(); K.add('beam', g); return c; };
+export const branch = (K, a, b, r0, r1, bend = .2) => { const c = new THREE.CatmullRomCurve3([a, a.clone().lerp(b, .35).add(V(R(-bend, bend), R(0, bend), R(-bend, bend))), a.clone().lerp(b, .7).add(V(R(-bend, bend), R(0, bend), R(-bend, bend))), b]), g = new THREE.TubeGeometry(c, 16, 1, 9), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = Math.floor(i / 10) / 16, o = c.getPointAt(Math.min(1, k)), r = (r0 + (r1 - r0) * k) * (1 + .1 * Math.sin(i * 2.7)); p.setXYZ(i, o.x + (p.getX(i) - o.x) * r, o.y + (p.getY(i) - o.y) * r, o.z + (p.getZ(i) - o.z) * r); } g.computeVertexNormals(); K.add('beam', g); return c; };
 
 // 桃木推車（獨輪）
 export function cart(M) {

@@ -39,7 +39,7 @@
 
 ## 全新建模（帶骨架，18 位角色全部完成）
 
-城隍廟和縣衙的場景在 `js/civic.js`，裡面能做的事在 `js/shrine.js`；黑子的行為在 `js/dog.js`，牠的四足模型由 `tools/model/dog.py` 產生（塑形、骨架、上色、動作自成一支）。
+城隍廟和縣衙的場景在 `js/civic.js`，亂葬崗在 `js/hill.js`，三處能做的事都在 `js/shrine.js`；黑子的行為在 `js/dog.js`，牠的四足模型由 `tools/model/dog.py` 產生（塑形、骨架、上色、動作自成一支）。
 
 網頁版用的是壓縮過的 `models/角色.mdl`（約原檔的三成七，`js/pack.js` 解開），由 `MESHOPT=套件資料夾 node tools/pack_models.mjs --check` 從 `.glb` 產生，不放進版本庫；沒有 `.mdl` 時遊戲會直接讀 `.glb`。
 

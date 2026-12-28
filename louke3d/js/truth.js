@@ -4,7 +4,6 @@ import { loadActor } from './actor.js';
 import { note, isIn, here } from './day.js';
 import { makeGrave, wraith, cart } from './grave.js';
 import { tip } from './tips.js';
-import { POST } from './town.js';
 import SND from './sound.js';
 
 const T = DATA.truth, rnd = Math.random;
@@ -43,19 +42,12 @@ export function makeTruth(E, quest) {
   async function meet() { const o = self.o; self = null; E.begin(); SFX.sting(); view([E.eye.x, 1.55, E.eye.z], [o.position.x, 1.45, o.position.z], 40, { k: 3, par: .4 }); await sleep(1300); await fade(1, .1); o.removeFromParent(); SFX.jolt(); await sleep(500); await fade(0, .5); await say('', T.selfText, true); clue('self'); return E.end1({ pos: E.V3(o.position.x, 0, o.position.z), n: '' }); }
   const nightEnd = () => { self?.o.removeFromParent(); self = null; };
 
-  // ---------- 亂葬崗 ----------
+  // 還皮的結局用的墳地。白天能走進去的亂葬崗在 hill.js，那裡的戲在 shrine.js
   let gr = null; const place = () => gr ||= makeGrave(X.mats(), X.quality());
-  async function out(f, v) { // 出門：換到亂葬崗，演完回大堂
-    const G = place(); E.begin(); acts([]); E.cut = true; await fade(1, .6); X.hideDialog(); $('hud').classList.remove('on'); X.hold(3); X.setCur(G); SND.where('yard'); SND.tune('town:elegy:day'); view(v[0], v[1], v[2], { cut: 1, par: .7, sway: .8 }); await sleep(80); view(v[3], v[1], v[2], { k: .16, par: .7, sway: .8 }); await fade(0, 1.2); await f(G); await fade(1, .7); X.hideDialog(); X.setCur(E.pl.sc); E.cut = false; SND.place('market', false, g().half); $('hud').classList.add('on'); X.hold(1.5); await fade(0, .6); return E.end1({ pos: E.V3(POST[0], 1.2, POST[1] + 4.1), n: '' });
-  }
-  const TREE = [[1.7, 1.85, 2.4], [-.50, .62, -2.2], 50, [1.05, 1.65, 1.3]], DIG = [[.75, 1.35, .1], [-.95, .05, -2.0], 46, [.45, 1.2, -.35]];
-  const grave = () => out(async G => { G.cart.visible = false; await run(T.grave.slice(0, 2)); view([.35, 1.15, .15], [.05, .32, -2.2], 42, { k: .9, par: .5 }); await run(T.grave.slice(2, 5)); view(...TREE.slice(0, 3), { k: .5 }); await run(T.grave.slice(5)); await say('', ok('qin') ? T.graveAfter : '（回客棧去，好好睡一覺。）', true); t0().grave = g().day; }, TREE);
-  const tag = () => out(async () => { SND.one('dig'); await say('', T.relicTag, true); t0().tag = 1; }, DIG);
 
   // ---------- 白天的去處 ----------
   function spots() {
-    const o = [], tr = t0(), G = g(), hall = E.whereN() === 'hall', road = E.whereN() === 'market', gate = (v, ap, act) => o.push({ id: 'gate', n: '路牌', v: `${v}（${ap} 行動）`, pos: E.V3(POST[0], 1.8, POST[1] + 4.1), r: .6, at: { x: POST[0] - .95, z: POST[1] + 4.75 }, lv: 'dn', act: async () => { if (G.ap < ap) { toast('今天沒有力氣走那麼遠了。'); return; } E.spend(ap); return act(); } });
-    if (road && tr.layer === 2 && !tr.grave && ready(2)) gate('去亂葬崗', 2, grave); else if (road && tr.grave && !tr.tag) gate('去挖槐樹底下的腰牌', 1, tag); 
+    const o = [], tr = t0(), G = g(), hall = E.whereN() === 'hall';
     if (hall && tr.layer === 3 && tr.saw) o.push({ id: 'ledger', n: '帳本', v: T.ledgerLabel, pos: E.V3(3.45, 1.12, -3.75), r: .42, at: { x: 2.72, z: -3.75 }, lv: 'dn', act: ledger });
     if (E.whereN() === 'woodshed' && tr.layer >= 3 && tr.qin && !tr.cart) { const z = E.zn('woodshed'), w = z.w(-1.45, .85), a = z.w(-.75, .7); o.push({ id: 'cart', n: '柴堆底下', v: T.relicCartLabel, pos: E.V3(w.x, .5, w.z), r: .5, at: a, lv: 'dn', act: async () => { E.begin(); const c = cart(X.mats()), pk = E.pl.sc.peek, q = z.w(-.95, .55), e = z.w(.75, .95); X.hideDialog(); await fade(1, .35); c.position.set(q.x, 0, q.z); c.rotation.y = z.ang - .9; E.pl.sc.sc.add(c); pk.position.set(e.x, 1.5, e.z); pk.distance = 4.5; pk.intensity = 5; view([e.x, 1.55, e.z], [q.x, .28, q.z], 48, { cut: 1, par: .5 }); SND.one('chain'); await fade(0, .5); await say('', T.relicCart, true); tr.cart = 1; await fade(1, .35); c.removeFromParent(); pk.distance = 2.6; pk.intensity = 0; X.hideDialog(); await fade(0, .4); return E.end1({ pos: E.V3(w.x, .4, w.z), n: '' }); } }); } return o;
   }
@@ -94,10 +86,11 @@ export function makeTruth(E, quest) {
 
   // ---------- 住客簿裡的「真相」 ----------
   function html() {
-    const tr = t0(), H = T.hint, L = tr.layer; if (!tr.pts.length && L < 2) return ''; const left = k => Math.max(0, NEED[k] - n()), h = L === 1 ? H.l2.replace('{d}', DAY[1]) : L === 2 ? tr.grave ? E.cond(H.l3c).replace('回客棧', '去灶房') : ready(2) ? '出大門，街口有塊路牌。到亂葬崗看那座墳。' : left(2) ? `還差 ${left(2)} 個疑點。第 ${DAY[2]} 天以後，也許有人會來找你。` : `第 ${DAY[2]} 天以後，也許有人會來找你。` : L === 3 ? tr.saw ? H.l4c : ready(3) ? '從市集右邊的衙門側門進去看看，或把告示的事告訴韓捕快。' : `${left(3) ? `還差 ${left(3)} 個疑點。` : ''}第 ${DAY[3]} 天以後，去查查那些告示是誰寫的。` : H.done;
-    const rel = tr.grave ? `<p class="lb">${H.relic}<br>${tr.tag ? '✓' : '　'} ${tr.tag ? '梁長生的腰牌' : '梁長生的腰牌（亂葬崗老槐樹下，從街口的路牌去挖）'}${tr.qin || tr.cart ? `<br>${tr.cart ? '✓ 桃木推車' : '　 桃木推車（柴房的柴堆底下）'}` : ''}</p>` : '';
+    const tr = t0(), H = T.hint, L = tr.layer; if (!tr.pts.length && L < 2) return ''; const left = k => Math.max(0, NEED[k] - n()), h = L === 1 ? H.l2.replace('{d}', DAY[1]) : L === 2 ? tr.grave ? E.cond(H.l3c).replace('回客棧', '去灶房') : ready(2) ? '出大門，市集左邊走到底有道柵門，進去是亂葬崗。找孟婆子。' : left(2) ? `還差 ${left(2)} 個疑點。第 ${DAY[2]} 天以後，也許有人會來找你。` : `第 ${DAY[2]} 天以後，也許有人會來找你。` : L === 3 ? tr.saw ? H.l4c : ready(3) ? '從市集右邊的衙門側門進去看看，或把告示的事告訴韓捕快。' : `${left(3) ? `還差 ${left(3)} 個疑點。` : ''}第 ${DAY[3]} 天以後，去查查那些告示是誰寫的。` : H.done;
+    const rel = tr.grave ? `<p class="lb">${H.relic}<br>${tr.tag ? '✓' : '　'} ${tr.tag ? '梁長生的腰牌' : '梁長生的腰牌（亂葬崗老槐樹下，從市集左邊的柵門進去）'}${tr.qin || tr.cart ? `<br>${tr.cart ? '✓ 桃木推車' : '　 桃木推車（柴房的柴堆底下）'}` : ''}</p>` : '';
     return `<h3>真相</h3><div class="res one">${T.layers.slice(0, L).map(l => `<div class="k"><b>${esc(l.title)}</b><p>${esc(l.desc)}</p></div>`).join('')}</div><p class="lb">${esc(h)}${L >= 3 ? '<br>好感夠高的人，可以把真相告訴他。' : ''}</p>${rel}<p class="lb">${T.cluesTitle}（${n()}）${tr.pts.map(c => `<br>・${esc(T.clues[c])}`).join('')}</p>`;
   }
+  const canGrave = () => t0().layer === 2 && !t0().grave && ready(2);
   const canOffice = () => t0().layer === 3 && !t0().saw && ready(3);   // 衙門那一幕在 shrine.js
-  return { canOffice, clue, has, chat, met, dawn, book, night, nightTick, nightEnd, spots, options, final, scene, clear, html, human, relics, tell, TELL, T, get state() { return t0(); }, place };
+  return { canOffice, canGrave, clue, has, chat, met, dawn, book, night, nightTick, nightEnd, spots, options, final, scene, clear, html, human, relics, tell, TELL, T, get state() { return t0(); }, place };
 }
