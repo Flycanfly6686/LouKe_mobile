@@ -7,3 +7,6 @@ const o = { ...take(S, ['plot', 'master', 'masterKnock', 'returns', 'grudges', '
   mute: take(S.mute, ['accuse', 'accuseWrong', 'ghostSpeak', 'guardLover', 'guardFriend', 'voiceKnown']), blindSupper: S.blind.lastSupper };
 delete o.returns.special.afu; o.events.forEach(e => delete e.fake);
 fs.writeFileSync(p.join(__dirname, '../js/story_data.js'), '// 由 tools/build_story.cjs 產生，台詞出自原作 story.js\nexport default ' + JSON.stringify(o, null, 1) + ';\n');
+// 出門到鎮上：市集、渡口、最後一班船 → js/errand_data.js
+{ const e = { town: take(S.town, ['trouble', 'rumors', 'rumorTail']), people: take(S.townPeople, ['xiaoqi', 'yu']), items: Object.fromEntries(['lock', 'talisman', 'peach', 'salt', 'oil', 'mirror', 'mugwort'].map(k => [k, take(S.items[k], ['name', 'price', 'desc'])])), mirror: S.mirror, outing: { lines: take(S.outing.lines, ['zhou', 'mother', 'doctor', 'gu', 'chen', 'tou', 'he', 'qin']), special: take(S.outing.special, ['zhou', 'chen']) }, fishing: S.fishing, cups: S.cups, ferry: S.ferry };
+  fs.writeFileSync(p.join(__dirname, '../js/errand_data.js'), '// 由 tools/build_story.cjs 產生，台詞出自原作 story.js\nexport default ' + JSON.stringify(e, null, 1) + ';\n'); }

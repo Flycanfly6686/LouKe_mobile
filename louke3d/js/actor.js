@@ -23,9 +23,11 @@ export const ACTORS = {
   tou: { pace: 0.522, eye: 0.4636, bow: '拱手', skin: 0.56, rim: 0.5, lit: [.42, .48, .5], tint: [.80, .90, 1.0] },
   he: { pace: 0.447, eye: 0.0825, bow: '拱手', skin: 0.56, rim: 0.5, lit: [.42, .48, .5], tint: [.84, .95, 1.06] },
   chen: { pace: 0.633, eye: 0.0709, bow: '拱手', skin: 0.56, rim: 0.5, lit: [.42, .48, .5], tint: [.80, .90, 1.0] },
+  xiaoqi: { pace: 0.607, eye: 0.17, bow: '拱手', skin: 0.52, rim: 0.4, lit: [.42, .48, .5], tint: [.84, .95, 1.06] },
+  yu: { pace: 0.489, eye: 0.09, bow: '拱手', skin: 0.56, rim: 0.5, lit: [.42, .48, .5], tint: [.80, .92, 1.0] },
   gu: { pace: 0.429, eye: 0.1329, bow: '拱手', skin: 0.56, rim: 0.5, lit: [.42, .48, .5], tint: [.84, .95, 1.06] }
 };
-const LABEL = { idle: '站立', walk: '走路', run: '跑步', wave: '揮手', carry: '端茶', sweep: '掃地', sit: '坐下', fight: '出拳踢腿', jump: '跳躍', hold: '抱琵琶', play: '彈琵琶', dance: '起舞', cry: '拭淚', guard: '持劍戒備', slash: '揮劍', kick: '飛踢', cross: '抱胸', show: '捧繡繃', sew: '刺繡', grope: '摸索前行', listen: '側耳聽', carry2: '提刀拎蒜', chop: '剁菜', scold: '叉腰罵人', laugh: '捧腹大笑', read: '讀信', worry: '焦急張望', beg: '合掌懇求', write: '寫字', show2: '舉紙', sign: '比手語', fear: '害怕退縮',
+const LABEL = { hawk: '挑擔叫賣', shake: '搖撥浪鼓', offer: '請人看貨', fish: '坐著垂釣', pet: '摸魚鷹', idle: '站立', walk: '走路', run: '跑步', wave: '揮手', carry: '端茶', sweep: '掃地', sit: '坐下', fight: '出拳踢腿', jump: '跳躍', hold: '抱琵琶', play: '彈琵琶', dance: '起舞', cry: '拭淚', guard: '持劍戒備', slash: '揮劍', kick: '飛踢', cross: '抱胸', show: '捧繡繃', sew: '刺繡', grope: '摸索前行', listen: '側耳聽', carry2: '提刀拎蒜', chop: '剁菜', scold: '叉腰罵人', laugh: '捧腹大笑', read: '讀信', worry: '焦急張望', beg: '合掌懇求', write: '寫字', show2: '舉紙', sign: '比手語', fear: '害怕退縮',
   haul: '挑炭擔', palms: '看掌中炭灰', sweat: '抹汗', tip: '扶笠致意', warm: '蹲著烤火', fan: '展扇', tell: '拍醒木說書', stroke: '捋鬚沉吟', laugh2: '呵呵笑', lull: '哄孩子', look: '看顧孩子', shield: '護住孩子', cry2: '低頭落淚', pain: '撫胸嘆息', pulse: '把脈', grind: '搗藥', give: '遞藥包',
   rest: '按刀而立', draw: '拔刀', slash2: '劈刀', point: '指人喝問', whisk: '執拂塵', flick: '甩拂塵', seal: '結印', talis: '持符念咒', lamp: '提燈', lwalk: '提燈夜行', peer: '湊燈細看', thread: '穿針', hold2: '捧碗', beg3: '舉碗討食', eat: '喝碗底', whistle: '吹木鳥哨', hop: '蹦蹦跳跳', fly: '張臂學飛', squat: '蹲看螞蟻',
   sack: '扛鹽袋', swalk: '扛鹽走路', count: '撥算盤', rub: '搓手陪笑', wipe: '擦臉', fear2: '抱頭發抖', beg2: '跪地求饒', look2: '驚慌張望', sneak: '躡手躡腳', carve: '雕木獅', scarve: '坐著雕刻', view: '舉遠端詳', blow: '吹木屑', back: '捶背' };
@@ -57,7 +59,7 @@ async function build(id, cap) {
     const lod = addLods(m.geometry, lodx, meshes.indexOf(m)), use = (g, i) => { g.drawRange.start = lod[i][0]; g.drawRange.count = lod[i][1]; }; await new Promise(r => setTimeout(r));
     m.userData.full = lod[0][1]; m.onBeforeRender = (r, sc, c, g) => use(g, a.solid ? 0 : c !== LOD.cam && LOD.cam ? 2 : wp.setFromMatrixPosition(m.matrixWorld).distanceTo(c.position) > LOD.near ? 1 : 0); m.onBeforeShadow = (r, o, c, sc, g) => use(g, a.solid ? 0 : 2);
   }
-  const bones = []; body.traverse(o => { if (o.isBone && o.parent?.isBone && !/^(tray|broom|stool|pipa|sword|hoop|needle|cleaver|garlic|block|letter|paper|pen|lid|hips|pole|bask|packet|mortar|pestle|baby|lamp|whisk|talis|fan|clap|bird|bowl|sack|abacus|rag|knife|lion)/.test(o.name)) bones.push(o); });
+  const bones = []; body.traverse(o => { if (o.isBone && o.parent?.isBone && !/^(tray|broom|stool|pipa|sword|hoop|needle|cleaver|garlic|block|letter|paper|pen|lid|hips|pole|bask|packet|mortar|pestle|baby|lamp|whisk|talis|fan|clap|bird|bowl|sack|abacus|rag|knife|lion|box|drum|rod|creel)/.test(o.name)) bones.push(o); });
   const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(bones.length * 6), 3)); const lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xffa040, depthTest: false })); lines.frustumCulled = false; lines.renderOrder = 9; lines.visible = false; group.add(lines);
   const mix = new THREE.AnimationMixer(body), acts = Object.fromEntries(g.animations.map(c => [c.name, mix.clipAction(c)])), v = new THREE.Vector3(); let now = null, walk = 0;
   const B = n => body.getObjectByName(n), hd = B('head'), nk = B('neck'), chain = []; for (let b = nk.parent; b?.isBone; b = b.parent) chain.unshift(b);

@@ -58,14 +58,14 @@ export function makeStory(E, quest) {
   }
 
   // ---------- 三更 ----------
-  const take = G => rule(G).take * (G.exposed ? .5 : 1) * (G.bold >= G.day ? 1.7 : 1);
+  const take = G => G.mug === G.day ? 0 : rule(G).take * (G.exposed ? .5 : 1) * (G.bold >= G.day ? 1.7 : 1);
   function tonightPlot(G) { // 今晚是預告的那一夜：回傳 { f 兇手, v 要換掉的人 }
-    const o = G.plot; if (!o || o.kill !== G.day) return null; const f = G.ppl[o.c], l = here(G).filter(p => guest(p) && !p.fake && E.roomOf(p.id) === o.room); if (!isIn(f) || !l.length) return null; return { f, v: o.v && isIn(G.ppl[o.v]) ? G.ppl[o.v] : (o.v = one(l).id, G.ppl[o.v]) };
+    const o = G.plot; if (G.mug === G.day) return null; if (!o || o.kill !== G.day) return null; const f = G.ppl[o.c], l = here(G).filter(p => guest(p) && !p.fake && E.roomOf(p.id) === o.room); if (!isIn(f) || !l.length) return null; return { f, v: o.v && isIn(G.ppl[o.v]) ? G.ppl[o.v] : (o.v = one(l).id, G.ppl[o.v]) };
   }
   // 沒有出去巡樓時，預告的事照樣發生。回傳要多說的話
   function settle(G) { const t = tonightPlot(G); if (!t) return null; if (rnd() < T.plot.replaceChance) return { took: t.v, by: t.f }; t.v.st = 'dead'; t.v.endDay = G.day + 1; t.v.killed = 1; return { dead: t.v }; }
   function afterNight(G, r) { // r：{ took, dead, saved, out }。清晨旁白要加的幾句
-    const o = G.plot, pg = []; if (!o || o.kill !== G.day) return pg; const c = G.ppl[o.c]; if (r?.dead) pg.push(T.plot.murderMorning.replace('{v}', nm(r.dead))); else if (o.found && c.st === 'locked') pg.push(fillP(T.plot.foiledLocked)); else if (o.found && c.st !== 'in') pg.push(fillP(T.plot.off)); else if (r?.took) pg.push(o.found ? fillP(T.plot.replacedFound) : T.plot.replacedVague); if (!o.found && !r?.dead && c.st === 'in') pg.push(T.plot.notFound); G.plot = null; return pg;
+    const o = G.plot, pg = []; if (!o || o.kill !== G.day) return pg; if (G.mug === G.day && isIn(G.ppl[o.c])) { o.kill++; return o.found ? [fillP(T.plot.foiledMugwort)] : []; } const c = G.ppl[o.c]; if (r?.dead) pg.push(T.plot.murderMorning.replace('{v}', nm(r.dead))); else if (o.found && c.st === 'locked') pg.push(fillP(T.plot.foiledLocked)); else if (o.found && c.st !== 'in') pg.push(fillP(T.plot.off)); else if (r?.took) pg.push(o.found ? fillP(T.plot.replacedFound) : T.plot.replacedVague); if (!o.found && !r?.dead && c.st === 'in') pg.push(T.plot.notFound); G.plot = null; return pg;
   }
 
   // ---------- 清晨 ----------
@@ -77,7 +77,7 @@ export function makeStory(E, quest) {
   const remember = () => { const G = g(); return G.mem < T.past.length ? `${T.pastTitle}\n\n${T.past[G.mem++]}` : ''; };
   const outside = p => p.died || p.fake && !p.back ? null : one(T.returns.neutral).replace(/\{n\}/g, nm(p));   // 還會回來的人，不能先說死了
   function bills(G) { // 伙食、稅
-    const pg = [], R = rule(G), n = G.day, k = here(G).length + 1, c = Math.round(k * R.food * (n >= G.big.famine ? 2 : 1)); if (n === G.big.famine) pg.push(T.famine); if (G.coins >= c) { G.coins -= c; pg.push(`伙食：樓裡連你 ${k} 個人，花了 ${c} 文${n > G.big.famine ? '（糧價翻了一倍）' : ''}。\n你手上還有 ${G.coins} 文。`); } else { G.coins = 0; for (const p of here(G)) p.aff = E.clampA(p.aff - 1); pg.push('錢不夠買米。今天每個人只分到一碗稀湯。\n大家看你的眼神，有點不一樣了。'); }
+    const pg = [], R = rule(G), n = G.day, k = here(G).length + 1, c0 = Math.round(k * R.food * (n >= G.big.famine ? 2 : 1)), rc = Math.min(G.rice || 0, c0), c = c0 - rc; G.rice = (G.rice || 0) - rc; if (n === G.big.famine) pg.push(T.famine); if (G.coins >= c) { G.coins -= c; pg.push(`伙食：樓裡連你 ${k} 個人，花了 ${c} 文${rc ? `（余老篙的米抵了 ${rc} 文）` : ''}${n > G.big.famine ? '（糧價翻了一倍）' : ''}。\n你手上還有 ${G.coins} 文。`); } else { G.coins = 0; for (const p of here(G)) p.aff = E.clampA(p.aff - 1); pg.push('錢不夠買米。今天每個人只分到一碗稀湯。\n大家看你的眼神，有點不一樣了。'); }
     const t = tax(G, n); if (t && G.paidTax < n) { if (G.coins < t) { G.over = 'seized'; pg.push(`縣衙的差役來收稅了：${t} 文。\n你把抽屜倒過來，只數出 ${G.coins} 文。`); return pg; } G.paidTax = n; G.coins -= t; pg.push(`縣衙的差役來收稅，拿走了 ${t} 文。\n你手上還有 ${G.coins} 文。`); } const w = tax(G, n + 1); if (w) pg.push(T.taxWarn.text.replace('{c}', w) + (G.coins < w ? '\n' + T.taxWarn.short.replace('{h}', G.coins).replace('{d}', w - G.coins) : '')); return pg;
   }
   const tax = (G, n) => T.taxBy[n] ? Math.round(T.taxBy[n] * rule(G).tax / 10) * 10 : 0, nextTax = G => [3, 6, 9].find(n => n > G.day);
@@ -90,7 +90,7 @@ export function makeStory(E, quest) {
   const talk = async (l, v = {}) => { for (const [w, t] of l) { const s = E.cond(sub(t, v)); if (!w) await say('', s, true); else if (ppl(w)) await E.speak(ppl(w), s); else await say(w, s, true); } };
   const ok = id => ppl(id)?.st === 'in' && !ppl(id).fake && !ppl(id).known;
   async function morning() {
-    const G = g(); if (G.mornd === G.day) return; G.mornd = G.day; if (G.big.relief === G.day) await relief(); if (G.big.inspect === G.day) await inspect(); const e = T.events.find(e => !G.done.includes(e.id) && e.night <= G.day + 1 && G.done.includes(e.need) && e.who.every(ok)); if (e) await event(e); X.hideDialog();
+    const G = g(); if (G.mornd === G.day) return; G.mornd = G.day; if (G.day === 10) await E.errand.lastBoat(); if (G.big.relief === G.day) await relief(); if (G.big.inspect === G.day) await inspect(); const e = T.events.find(e => !G.done.includes(e.id) && e.night <= G.day + 1 && G.done.includes(e.need) && e.who.every(ok)); if (e) await event(e); X.hideDialog();
   }
   async function relief() {
     const G = g(), R = T.relief, real = rnd() < .5; SND.one('gate', null, 0, 0, .5); await say('公文', R.intro, true); await panel(R.doc.replace('{date}', D.era + E.dates[G.day]).replace('{seal}', `<div class="seal ${real ? '' : 'bad'}">霜渡<br>縣印</div>`) + '<button class="ok" data-x>收起</button>', 'paper'); if (G.flags?.sealCopy) await say('', real ? T.sealCopy.docOk : T.sealCopy.docBad, true);
