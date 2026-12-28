@@ -25,7 +25,7 @@ Object.assign(Kit.prototype, {
 // 窗外的雨夜渡口：畫在一塊布景上
 let viewT; const outside = () => { if (viewT) return viewT; const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d'), G = g.createLinearGradient(0, 0, 0, 512); G.addColorStop(0, '#5fb3a4'); G.addColorStop(.55, '#a9d8cc'); G.addColorStop(.6, '#5c9489'); G.addColorStop(1, '#1f4a44'); g.fillStyle = G; g.fillRect(0, 0, 1024, 512); for (const [y, a, col] of [[250, 60, '#5e978c'], [275, 42, '#3f756b'], [292, 22, '#2a574f']]) { g.fillStyle = col; g.beginPath(); g.moveTo(0, 512); for (let x = 0; x <= 1024; x += 16) g.lineTo(x, y - a * Math.abs(Math.sin(x * .006 + y) * Math.cos(x * .0023 + a))); g.lineTo(1024, 306); g.lineTo(0, 306); g.fill(); } g.fillStyle = '#15302c'; for (const [x, w] of [[90, 120], [250, 90], [700, 150], [890, 100]]) { g.fillRect(x, 300, w, 60); g.beginPath(); g.moveTo(x - 18, 302); g.lineTo(x + w / 2, 268); g.lineTo(x + w + 18, 302); g.fill(); g.fillStyle = '#ffb562'; g.fillRect(x + w * .35, 318, 12, 14); g.fillRect(x + w * .65, 318, 10, 14); g.fillStyle = '#15302c'; } g.lineWidth = 3; g.strokeStyle = '#15302c'; for (const x of [430, 560]) { g.beginPath(); g.moveTo(x - 60, 392); g.quadraticCurveTo(x, 412, x + 60, 390); g.lineTo(x - 60, 392); g.fill(); g.beginPath(); g.moveTo(x, 396); g.lineTo(x, 330); g.stroke(); } g.strokeStyle = 'rgba(220,255,245,.25)'; g.lineWidth = 1; for (let i = 0; i < 700; i++) { const x = Math.random() * 1024, y = Math.random() * 512; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 4, y + 26); g.stroke(); } viewT = new THREE.CanvasTexture(c); viewT.colorSpace = THREE.SRGBColorSpace; return viewT; };
 // 隔壁就是別間房，窗外放不下布景：貼著窗的一片，照視線算出三公尺外該看到哪裡
-let viewMt; const viewM = () => viewMt ||= new THREE.ShaderMaterial({ uniforms: { t: { value: outside() } }, vertexShader: 'varying vec3 p,c;void main(){p=position;c=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform sampler2D t;varying vec3 p,c;void main(){vec3 q=c+(p-c)*(c.z+3.)/max(c.z,.01);gl_FragColor=vec4(texture2D(t,clamp((q.xy+vec2(.3,.22))/vec2(9.,4.5)+.5,.002,.998)).rgb,1.);}' });
+let viewMt; const viewM = () => viewMt ||= new THREE.ShaderMaterial({ uniforms: { t: { value: outside() }, k: { value: 1 } }, vertexShader: 'varying vec3 p,c;void main(){p=position;c=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform sampler2D t;uniform float k;varying vec3 p,c;void main(){vec3 q=c+(p-c)*(c.z+3.)/max(c.z,.01);gl_FragColor=vec4(texture2D(t,clamp((q.xy+vec2(.3,.22))/vec2(9.,4.5)+.5,.002,.998)).rgb*k,1.);}' });
 // 四面牆、地板、樑：x 寬 W、z 深 D；左牆開窗、前牆（+z）開門
 function shell(M, sc, K, W, D, H, o) {
   const X = W / 2, Z = D / 2, wz = o.win ?? -.2, ww = o.winW ?? 1.9;
@@ -107,6 +107,37 @@ export function attachRooms(M, q, hall) {
   const pl = (c, i, d) => { const l = new THREE.PointLight(c, 0, d, 1.55); l.userData.i = i; sc.add(l); return l; }, rig = [pl(0xffb060, 6.5, 6), pl(0xbff0e2, 8, 5), pl(0x9fe0d2, 4, 4.5)], s = new THREE.SpotLight(0xc9f3e6, 0, 14, .62, .6, 1.4); s.castShadow = true; s.shadow.mapSize.setScalar(q.shadow); s.shadow.bias = -.0012; s.shadow.normalBias = .02; s.shadow.radius = 4; s.shadow.autoUpdate = false; sc.add(s, s.target); hall.peek = pl(0xffe0b0, 0, 2.6);
   hall.lightRoom = r => { const put = (l, x, y, z) => { const p = r.w(x, z); l.position.set(p.x, UPY + y, p.z); }; put(rig[0], .1, 2.1, -.2); put(rig[1], -2.6, 1.7, -.3); put(rig[2], 2.0, 2.0, 0); put(s, -5.7, 3.4, 0); put(s.target, 1.1, .1, -.5); hall.lit = r; };
   hall.tickRooms = () => { const k = hall.lit?.open || 0; for (const l of rig) l.intensity = l.userData.i * k; s.intensity = 46 * k; s.shadow.autoUpdate = k > 0; }; const t0 = hall.tick; hall.tick = function (t) { t0.call(this, t); hall.tickRooms(); };
+}
+// ---------- 夜裡 ----------
+// 熄燈：把場景裡的燈、光暈、窗外調暗，再把投影的那盞聚光燈借來當手上的燈籠。on=false 還原
+export function nightify(M, q, on) {
+  const sc = q.sc; if (on && !sc.userData.night) {
+    const L = [], key = q.key || (() => { let k; sc.traverse(o => { if (o.isSpotLight && o.castShadow && !k) k = o; }); return k; })(); sc.traverse(o => { if (o === q.peek) return; if (o.isLight && o !== key) { const k = o.isHemisphereLight ? .27 : o.color.r > o.color.g * 3.5 ? .45 : o.color.r > o.color.g * 1.5 ? .02 : o.color.b > .6 * o.color.g && o.color.r < o.color.g ? .10 : .02; L.push([o, o.intensity, o.userData.i]); if (o.userData.i) o.userData.i *= k; o.intensity *= k; } else if (o.isSprite) { L.push([o, null, o.visible]); o.visible = false; } else if (o.isMesh && o.material === viewMt) L.push([o, 'v']); else if (o.isMesh && o.material.isMeshBasicMaterial && o.material.map === viewT) { L.push([o, 'b']); o.material.color.setScalar(.10); } });
+    const bg = sc.background?.clone(), fg = sc.fog?.color.clone(); sc.background?.multiplyScalar(.28); sc.fog?.color.multiplyScalar(.30); sc.userData.night = { L, bg, fg, key, ks: [key.intensity, key.position.clone(), key.target.position.clone(), key.angle, key.distance, key.decay, key.penumbra, key.color.getHex()] }; Object.assign(key, { angle: .82, distance: 15, decay: 1.45, penumbra: .85 }); key.color.setHex(0xffc27a);
+  } else if (!on && sc.userData.night) {
+    const { L, bg, fg, key, ks } = sc.userData.night; for (const [o, a, b] of L) if (o.isLight) { o.intensity = a; if (b !== undefined) o.userData.i = b; } else if (o.isSprite) o.visible = b; else if (a === 'b') o.material.color.setScalar(1); if (bg) sc.background.copy(bg); if (fg) sc.fog.color.copy(fg); key.intensity = ks[0]; key.position.copy(ks[1]); key.target.position.copy(ks[2]); Object.assign(key, { angle: ks[3], distance: ks[4], decay: ks[5], penumbra: ks[6] }); key.color.setHex(ks[7]); delete q.hand; q.peek.intensity = 0; q.peek.distance = 2.6; sc.userData.night = null;
+  } return sc.userData.night?.key;
+}
+// 共用的材質：燈籠熄掉、窗外變暗
+export function nightMats(M, on) {
+  if (on && !M._nt) { M._nt = [M.lantern.emissiveIntensity, M.paper.emissiveIntensity]; M.lantern.emissiveIntensity *= .02; M.paper.emissiveIntensity *= .05; M.flame.visible = false; if (viewMt) viewMt.uniforms.k.value = .10; } else if (!on && M._nt) { [M.lantern.emissiveIntensity, M.paper.emissiveIntensity] = M._nt; M.flame.visible = true; if (viewMt) viewMt.uniforms.k.value = 1; M._nt = null; }
+}
+// 睡覺的鋪位（各房間自己的座標）：x、z 是身體中間，y 是躺的高度，f 頭朝 +z；bed 表示躺在床上，不用再鋪草蓆
+export const SLEEP = {
+  room1: [{ x: 2.45, z: -1.35, y: .60, f: 1, bed: 1 }, { x: 2.45, z: .75, y: .60, f: 1, bed: 1 }, { x: -.35, z: .35, y: .04 }, { x: .62, z: .35, y: .04 }],
+  room2: [{ x: 1.78, z: -1.15, y: .60, bed: 1 }, { x: 2.52, z: -1.15, y: .60, bed: 1 }, { x: -1.15, z: .45, y: .04 }, { x: -.25, z: .45, y: .04 }, { x: .65, z: .45, y: .04 }],
+  room3: [{ x: -1.25, z: .5, y: .04 }, { x: -.30, z: .5, y: .04 }, { x: .62, z: .5, y: .04 }, { x: .45, z: -1.35, y: .04 }],
+  kitchen: [{ x: 2.98, z: 2.2, y: .10, f: 1, bed: 1 }, { x: 3.62, z: 2.2, y: .10, f: 1, bed: 1 }]
+};
+const cover = (w, l, h, flat) => { const g = new THREE.PlaneGeometry(w, l, 18, 26).rotateX(-Math.PI / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i) / w * 2, z = p.getZ(i) / l * 2, e = Math.max(0, 1 - Math.abs(x) ** 4.5) * Math.max(0, 1 - Math.abs(z) ** 7), n = Math.sin(x * 5 + z * 9) * .010 + Math.sin(z * 17 + x * 3) * .008 + Math.sin(x * 13 - z * 5) * .006; p.setY(i, flat ? .035 + .03 * e * (1 + Math.sin(z * 6 + x * 2)) + n : h * e * (1 - .16 * (z + 1) * .5) + n * 1.4 + .006); if (flat) p.setX(i, p.getX(i) + (z < -.1 ? (-.1 - z) * .34 : 0)); } g.computeVertexNormals(); return g; };
+// 手上的燈籠：掛在一根短桿上，桿子從右下角伸出來
+export function torch(M) {
+  const K = new Kit(M), a = V3(0, .335, 0), b = V3(.42, -.16, .62), d = b.clone().sub(a), q = new THREE.CylinderGeometry(.011, .017, d.length(), 8); q.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V3(0, 1, 0), d.clone().normalize())); K.lantern(0, 0, 0, .8, .12).add('rail', q, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2).add('iron', new THREE.TorusGeometry(.016, .004, 5, 12), 0, .325, 0); const g = K.build(false), m = M.lantern.clone(); g.traverse(o => { if (o.isMesh && o.material === M.lantern) o.material = m; }); return { g, m };
+}
+// 一個鋪位：草蓆、枕頭、被子。有人睡時被子隆起，沒人時掀開一角
+export function bedding(M, parent, s, tall, i) {
+  const g = new THREE.Group(), K = new Kit(mats(M)), m = ['quilt', 'indigo', 'madder', 'rug2', 'ochre'][i % 5]; if (!s.bed) { K.box('straw', .84, .035, 1.95, 0, 0, 0).add('linen', new THREE.CapsuleGeometry(.075, .30, 5, 12), 0, .07, -.80, 0, 0, Math.PI / 2); } g.add(K.build()); const on = new Kit(M), off = new Kit(M), L = tall * .80; on.add(m, cover(.98, L, .43), 0, 0, tall / 2 - L / 2 + .06); off.add(m, cover(.80, 1.35, .3, true), 0, 0, .22); const a = on.build(), b = off.build(); g.add(a, b); for (const o of [a, b]) o.traverse(e => { if (e.isMesh) { e.material = e.material.clone(); e.material.side = THREE.DoubleSide; } });
+  g.position.set(s.x, s.y, s.z); g.rotation.y = s.f ? Math.PI : 0; parent.add(g); return { g, set(k) { a.visible = k; b.visible = !k; } };
 }
 // 行李：一個人一包，放在 beds 指定的位置
 export function luggage(M, sc, b) { const k = new Kit(mats(M)); k.bundle(0, 0, 0, b.m, b.s || 1, R(0, 3)); const g = k.build(); g.position.set(b.x, b.y, b.z); sc.add(g); return g; }

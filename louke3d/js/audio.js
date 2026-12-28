@@ -800,6 +800,18 @@ window.SFX = (() => {
       o.connect(g).connect(master); o.start(t); o.stop(t + 0.45);
       thump(t, 60, 1.3);
     },
+    // 夜裡遠處的動靜：kind 種類、pan 左右（-1～1）、v 遠近（0～1）
+    far(kind, pan = 0, v = .5) {
+      if (!ctx) return; const t = ctx.currentTime + .02, P = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain(), out = ctx.createGain(), lp = ctx.createBiquadFilter(); if (P.pan) P.pan.value = Math.max(-1, Math.min(1, pan)); lp.type = 'lowpass'; lp.frequency.value = 500 + 5200 * v * v; out.gain.value = .25 + v; lp.connect(out).connect(P).connect(master);
+      const nz = (at, d, f0, f1, q, g0) => { const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); n.buffer = noiseBuffer(d + .1); f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(f0, t + at); f.frequency.exponentialRampToValueAtTime(f1, t + at + d); g.gain.setValueAtTime(0, t + at); g.gain.linearRampToValueAtTime(g0, t + at + d * .25); g.gain.exponentialRampToValueAtTime(.001, t + at + d); n.connect(f).connect(g).connect(lp); n.start(t + at); };
+      const tone = (at, d, f0, f1, g0, type = 'sine') => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t + at); o.frequency.exponentialRampToValueAtTime(f1, t + at + d); g.gain.setValueAtTime(g0, t + at); g.gain.exponentialRampToValueAtTime(.001, t + at + d); o.connect(g).connect(lp); o.start(t + at); o.stop(t + at + d + .02); };
+      if (kind === 'rip') for (let i = 0; i < 9; i++) nz(i * .11 + Math.random() * .04, .10, 1500 + i * 160, 2600 + i * 200, 1.4, .5);
+      else if (kind === 'drag') for (let i = 0; i < 3; i++) { nz(i * .85, .75, 190, 130, 1.1, 1.1); tone(i * .85, .16, 90, 45, .5); }
+      else if (kind === 'bowl') for (const [a, f] of [[0, 1900], [.13, 2350], [.7, 1750], [.78, 2600]]) tone(a, .5, f, f * .995, .12);
+      else if (kind === 'water') for (let i = 0; i < 6; i++) tone(i * .23 + Math.random() * .1, .13, 420 + Math.random() * 300, 1000 + Math.random() * 500, .18);
+      else if (kind === 'cough') for (const a of [0, .32, .9]) nz(a, .2, 520, 260, 1.6, .9);
+      else if (kind === 'step') for (let i = 0; i < 4; i++) tone(i * .55, .12, 80, 40, .7);
+    },
     // 音量：0～1，會記在瀏覽器裡
     getVolume() { return { ...vol }; },
     setVolume(kind, v) {

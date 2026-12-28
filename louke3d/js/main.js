@@ -4,6 +4,7 @@ import { loadHands } from './hands.js';
 import { loadActor, ACTORS, LOD } from './actor.js';
 import { AutoQ, LADDER } from './autoq.js';
 import { makeDay, makeFake, fakesIn, here, isIn, note } from './day.js';
+import { makeNight } from './night.js';
 import S from './day_data.js';
 import { Post } from './post.js';
 import * as W from './world.js';
@@ -108,7 +109,7 @@ function newGame() {
 async function play(g) {
   G = window.__G = g; if (!st.hall) return;
   for (;;) {
-    if (G.phase === 'night') { save(); await night(); if (await deep()) return ending(true); G.day++; G.phase = 'day'; Object.assign(G, { ap: 8, half: 0, got: {}, freeChat: [], seen: [] }); const pages = dawn(); save(); day.prepare(G); SFX.dawn(); await narrate(pages); }
+    if (G.phase === 'night') { save(); await night(); if (await deep()) return ending(true); G.day++; G.phase = 'day'; Object.assign(G, { ap: G.tired ? 7 : 8, tired: 0, half: 0, got: {}, freeChat: [], seen: [] }); const pages = dawn(); save(); day.prepare(G); SFX.dawn(); await narrate(pages); }
     else day.prepare(G);
     await day.run(G); $('hud').classList.remove('on'); hideDialog(); if (G.day >= NIGHTS) return ending(fakesIn(G).length * 2 > here(G).length + 1); G.phase = 'night';
   }
@@ -160,7 +161,9 @@ async function hands(p) {
 async function deep() {
   $('hud').classList.remove('on'); await fade(1, .3); await narrate(['五個人都來過了。\n你閂上門，吹熄了大堂的燈。', '三更。']); const F = fakesIn(G), guest = here(G).filter(p => P[p.id].kind === 'guest');
   if (F.length * 2 > here(G).length + 1) { await scare(rnd(F)); return true; }
-  let took = null; for (const f of F) if (Math.random() < .25 && !took) { const v = guest.filter(p => !p.fake); if (v.length) { took = rnd(v); makeFake(took); took.swap = G.day + 1; } }
+  // 提燈巡樓：自己去看是什麼聲音；不去就照舊，隔天才知道
+  acts([{ t: '提燈出去巡樓', c: 'yes', f: () => go1(1) }, { t: '關好房門，睡覺', f: () => go1(0) }]); let go1; const pick1 = new Promise(r => go1 = v => { acts([]); r(v); }); say('', '樓裡好像有動靜。\n要提著燈，出去看看嗎？'); const out = guest.length ? await pick1 : 0; hideDialog();
+  let took = null; if (out) { const r = await patrol.run(G); SFX.setAmbience('quiet'); if (r.lost) { took = r.lost; makeFake(took); took.swap = G.day + 1; } if (!took) { await narrate([r.saved ? `你回房躺下。\n今晚，有個人因為你還活著。` : '你回房躺下，把門閂推到底。\n雨下了一整夜。']); return false; } } else for (const f of F) if (Math.random() < .25 && !took) { const v = guest.filter(p => !p.fake); if (v.length) { took = rnd(v); makeFake(took); took.swap = G.day + 1; } }
   if (took) { SFX.sting(); await narrate(['三更時分，走廊上傳來拖行的聲音。\n有扇門開了，又關上。', '之後，什麼聲音也沒有了。']); } else if (guest.length) { const w = rnd(guest); await narrate([rnd(w.id === 'yagu' ? S.mute.nightQuiet : S.nightEvents).replace(/\{n\}/g, P[w.id].name)]); } else await narrate(['這一夜，歸雁樓很安靜。\n只有雨聲。']);
   G.dreamt ||= []; const pool = guest.filter(p => !G.dreamt.includes(p.id)).flatMap(p => p.fake ? [p, p, p] : [p]); if (pool.length && Math.random() < (F.length ? .8 : .4)) { const p = rnd(pool); G.dreamt.push(p.id); await narrate(['你睡著了。\n你做了一個夢。']); await scare(p); await narrate(['你猛地驚醒，渾身是汗。\n窗外只有雨聲。……只是夢吧？']); }
   return false;
@@ -189,7 +192,7 @@ async function loadHall(l, dark) {
   clearFigs(); const H = st.hall, sp = [[-.62, -.6, .05], [1.5, -2.6, -.2], [-2.6, -3.4, .25], [.45, -5.4, 0], [-1.35, -6.6, .1]]; H.setDay(0); for (let i = 0; i < l.length; i++) { const p = l[i], a = put(H.sc, await loadActor(p.id, day.texCap())); a.group.position.set(sp[i][0], 0, sp[i][1]); a.group.rotation.y = sp[i][2]; a.glow(dark ? 1.35 : 1.9); if (p.fake) { try { (await a.fake()).set(1); a.play('lurk', 0); a.look = cp; a.lookMax = 1.5; } catch (e) { console.error(e); } } a.update(0, Math.random() * 3); }
   H.dim = dark ? .5 : 1; cur = H; view([.6, 1.8, 3.5], [-.2, 1.05, -5], 46, { cut: 1, par: 1.6 }); SFX.setAmbience('indoor'); auto.hold(2); await fade(0, 1.2); view([.25, 1.7, 2.7], [-.1, .95, -5], 46, { k: .35, par: 1.6 });
 }
-const day = makeDay({ click, P, $, st, view, C, cp, cl, cam, tw, say, acts, sleep, SFX, toast, post, esc, narrate, panel, hideDialog, fade, tween, put, clearFigs, mats: () => M, build: id => st[id] = ({ kitchen: makeKitchen, yard: makeYard, woodshed: makeShed })[id](M, Q[qk]), keep: f => figs.push(f), roomCap: () => qk === 'low' ? 2 : 3, setCur: s => cur = s, hold: s => auto.hold(s), drop: f => { figs = figs.filter(x => x !== f); }, jolt(v = 1) { post.U.glitch.value = v; shake = .05 * v; tween(1, k => post.U.glitch.value = v * (1 - k)); if (v < 1) return; post.U.red.value = .8; tween(1.4, k => post.U.red.value = .8 * (1 - k)); }, crowd: () => ({ low: 5, mid: 6, high: 7, ultra: 8 })[qk], texCap }); day.texCap = texCap;
+const day = makeDay({ click, P, $, st, view, C, cp, cl, cam, tw, say, acts, sleep, SFX, toast, post, esc, narrate, panel, hideDialog, fade, tween, put, clearFigs, mats: () => M, build: id => st[id] = ({ kitchen: makeKitchen, yard: makeYard, woodshed: makeShed })[id](M, Q[qk]), keep: f => figs.push(f), roomCap: () => qk === 'low' ? 2 : 3, setCur: s => cur = s, hold: s => auto.hold(s), drop: f => { figs = figs.filter(x => x !== f); }, jolt(v = 1) { post.U.glitch.value = v; shake = .05 * v; tween(1, k => post.U.glitch.value = v * (1 - k)); if (v < 1) return; post.U.red.value = .8; tween(1.4, k => post.U.red.value = .8 * (1 - k)); }, crowd: () => ({ low: 5, mid: 6, high: 7, ultra: 8 })[qk], texCap }); day.texCap = texCap; const patrol = makeNight(day.engine);
 
 // ---------- 角色模型 ----------
 let gal = null; const ids = Object.keys(P), anyFig = id => loadActor(id);
@@ -218,5 +221,5 @@ let strollOn = 0; async function stroll() {
 $('g-hall').onclick = stroll;
 $('g-back').onclick = () => cut(() => { gal.f?.reset(); gal = null; $('gal').classList.remove('on'); return title(); });
 
-window.__lk = { get M() { return M; }, stroll, get gal() { return gal; }, st, view, V, post, setQ, title, night, play, newGame, ending, day, auto, scare, get cam() { return cam; }, get figs() { return figs; }, gallery, showFig, put, clearFigs, P, lamp, get G() { return G; }, set cur(v) { cur = v; }, C, rend, loadHall, deep, get q() { return [qm, qk, scale]; }, setG(g) { G = window.__G = g; } };
+window.__lk = { patrol, get M() { return M; }, stroll, get gal() { return gal; }, st, view, V, post, setQ, title, night, play, newGame, ending, day, auto, scare, get cam() { return cam; }, get figs() { return figs; }, gallery, showFig, put, clearFigs, P, lamp, get G() { return G; }, set cur(v) { cur = v; }, C, rend, loadHall, deep, get q() { return [qm, qk, scale]; }, setG(g) { G = window.__G = g; } };
 boot().catch(e => { console.error(e); $('load-t').textContent = '載入失敗：' + e.message + '。請重新整理再試一次。'; });
