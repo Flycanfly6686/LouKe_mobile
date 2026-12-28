@@ -7,7 +7,7 @@ import { makeDay, makeFake, fakesIn, here, isIn, note } from './day.js';
 import S from './day_data.js';
 import { Post } from './post.js';
 import * as W from './world.js';
-import { makeKitchen, makeGuest } from './rooms.js';
+import { makeKitchen, makeYard, makeShed, attachRooms } from './rooms.js';
 
 const $ = i => document.getElementById(i), SFX = window.SFX, P = D.people, sleep = ms => new Promise(r => setTimeout(r, ms));
 const rnd = a => a[Math.random() * a.length | 0], shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -75,7 +75,7 @@ const texCap = () => ({ low: 768, mid: 1024, high: 1536, ultra: 2048 })[qk];
 let M; async function boot() {
   try { await Promise.race([document.fonts.load('40px "LXGW WenKai TC"', '歸雁樓客棧茶酒當'), sleep(2500)]); } catch { }
   const step = async (k, t, f) => { bar(k, t); await sleep(30); return f(); };
-  await step(.08, '刻木紋、鋪石板', () => { M = W.makeMats(true); }); await step(.35, '搭起霜渡鎮長街', () => { st.street = W.makeStreet(M, Q[qk]); }); await step(.55, '佈置歸雁樓大堂', () => { st.hall = W.makeHall(M, Q[qk]); }); await step(.7, '糊上窗紙', () => { st.room = W.makeRoom(M, Q[qk]); st.stage = W.makeStage(M, Q[qk]); st.hands = handsScene(); });
+  await step(.08, '刻木紋、鋪石板', () => { M = W.makeMats(true); }); await step(.35, '搭起霜渡鎮長街', () => { st.street = W.makeStreet(M, Q[qk]); }); await step(.55, '佈置歸雁樓大堂', () => { st.hall = W.makeHall(M, Q[qk]); attachRooms(M, Q[qk], st.hall); }); await step(.7, '糊上窗紙', () => { st.room = W.makeRoom(M, Q[qk]); st.stage = W.makeStage(M, Q[qk]); st.hands = handsScene(); });
   lampL = new THREE.PointLight(0xffa04a, 0, 5, 1.6); st.street.sc.add(lampL); lampM = W.handLantern(M); st.street.sc.add(lampM); const inn = new THREE.PointLight(0xffa858, 7, 7, 1.6); inn.position.set(.9, 2, 2.3); st.street.inn = inn; st.street.sc.add(inn);
   await step(.8, '老周正走在路上', () => zhou0()); resize(); useQ(qk, qm === 'auto' ? LADDER[auto.i][1] : 1); auto.hold(4); bar(1, ''); await title(); $('load').classList.add('off'); requestAnimationFrame(frame);
 }
@@ -189,7 +189,7 @@ async function loadHall(l, dark) {
   clearFigs(); const H = st.hall, sp = [[-.62, -.6, .05], [1.5, -2.6, -.2], [-2.6, -3.4, .25], [.45, -5.4, 0], [-1.35, -6.6, .1]]; H.setDay(0); for (let i = 0; i < l.length; i++) { const p = l[i], a = put(H.sc, await loadActor(p.id, day.texCap())); a.group.position.set(sp[i][0], 0, sp[i][1]); a.group.rotation.y = sp[i][2]; a.glow(dark ? 1.35 : 1.9); if (p.fake) { try { (await a.fake()).set(1); a.play('lurk', 0); a.look = cp; a.lookMax = 1.5; } catch (e) { console.error(e); } } a.update(0, Math.random() * 3); }
   H.dim = dark ? .5 : 1; cur = H; view([.6, 1.8, 3.5], [-.2, 1.05, -5], 46, { cut: 1, par: 1.6 }); SFX.setAmbience('indoor'); auto.hold(2); await fade(0, 1.2); view([.25, 1.7, 2.7], [-.1, .95, -5], 46, { k: .35, par: 1.6 });
 }
-const day = makeDay({ click, P, $, st, view, C, cp, cl, cam, tw, say, acts, sleep, SFX, toast, post, esc, narrate, panel, hideDialog, fade, tween, put, clearFigs, mats: () => M, build: id => st[id] = id === 'kitchen' ? makeKitchen(M, Q[qk]) : makeGuest(M, Q[qk], id), keep: f => figs.push(f), roomCap: () => qk === 'low' ? 2 : 3, setCur: s => cur = s, hold: s => auto.hold(s), drop: f => { figs = figs.filter(x => x !== f); }, jolt(v = 1) { post.U.glitch.value = v; shake = .05 * v; tween(1, k => post.U.glitch.value = v * (1 - k)); if (v < 1) return; post.U.red.value = .8; tween(1.4, k => post.U.red.value = .8 * (1 - k)); }, crowd: () => ({ low: 5, mid: 6, high: 7, ultra: 8 })[qk], texCap }); day.texCap = texCap;
+const day = makeDay({ click, P, $, st, view, C, cp, cl, cam, tw, say, acts, sleep, SFX, toast, post, esc, narrate, panel, hideDialog, fade, tween, put, clearFigs, mats: () => M, build: id => st[id] = ({ kitchen: makeKitchen, yard: makeYard, woodshed: makeShed })[id](M, Q[qk]), keep: f => figs.push(f), roomCap: () => qk === 'low' ? 2 : 3, setCur: s => cur = s, hold: s => auto.hold(s), drop: f => { figs = figs.filter(x => x !== f); }, jolt(v = 1) { post.U.glitch.value = v; shake = .05 * v; tween(1, k => post.U.glitch.value = v * (1 - k)); if (v < 1) return; post.U.red.value = .8; tween(1.4, k => post.U.red.value = .8 * (1 - k)); }, crowd: () => ({ low: 5, mid: 6, high: 7, ultra: 8 })[qk], texCap }); day.texCap = texCap;
 
 // ---------- 角色模型 ----------
 let gal = null; const ids = Object.keys(P), anyFig = id => loadActor(id);

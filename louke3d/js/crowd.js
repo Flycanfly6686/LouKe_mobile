@@ -46,11 +46,13 @@ export class Nav {
   pairSeats() { const t = {}; for (const s of this.stations) if (s.k === 'seat' && !s.by) (t[s.t] ||= []).push(s); return Object.values(t).filter(l => l.length >= 2); }
 }
 
+// 關在柴房裡的人做什麼：有哪個動作就用哪個
+const LOCKED = ['fear2', 'fear', 'beg2', 'beg', 'worry', 'pain', 'cry', 'look2', 'cross', 'idle'];
 // ---------- 一個人 ----------
 export class Npc {
   constructor(p, actor, st, nav) { this.nav = nav; this.p = p; this.a = actor; this.id = p.id; this.mode = 'at'; this.wait = 0; this.talk = false; this.glance = 3 + Math.random() * 8; this.settle(st, true); }
   get pos() { return this.a.group.position; }
-  acts(k = this.st.k) { const d = DO[this.id]; return (k === 'seat' ? d.seat ?? ['sit'] : d[k] ?? d.stand ?? ['idle']).filter(n => this.a.len(n)); }
+  acts(k = this.st.k) { const d = DO[this.id]; if (k === 'lock') { const l = (this.p.known ? ['lurk'] : LOCKED).filter(n => this.a.len(n)); return l.length ? l.slice(0, 3) : ['idle']; } return (k === 'seat' ? d.seat ?? ['sit'] : d[k] ?? d.stand ?? ['idle']).filter(n => this.a.len(n)); }
   settle(st, first) { this.st = st; this.mode = 'at'; st.by = this; this.pos.set(st.x, this.nav.y, st.z); this.a.group.rotation.y = this.yaw = st.ry; this.left = 1 + Math.random() * 3 | 0; this.next(first); }
   next(first) { const l = this.acts(), n = first || Math.random() < .55 ? l[0] : pick(l); this.a.play(n, .5); this.t = Math.max(6, this.a.len(n) * Math.ceil((first ? Math.random() : 1) * 9 / this.a.len(n))); }
   go(st) { const r = this.nav.route(this.pos, st); if (!r) return false; this.st.by = null; st.by = this; this.st = st; this.path = r.slice(1); if (!this.path.length) this.path = [{ x: st.x, z: st.z }]; this.mode = 'walk'; const g = DO[this.id].go; if (g && Math.random() < .5) this.a.gait(g, GAIT[this.id][g] * 1.15); else this.a.walk = Math.max(.42, ACTORS[this.id].pace) * 1.15; this.v = this.a.walk; this.ph = 0; return true; }
