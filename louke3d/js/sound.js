@@ -7,7 +7,7 @@ const PL = {
   kitchen: { far: .045, roof: .02, near: 0, verb: [.7, .16], floor: 'stone', tune: 1, mus: 'town:stove:day' }, yard: { far: 0, roof: .05, near: .068, verb: [.5, .06], floor: 'wet', tune: 1, mus: 'town:court:day' }, woodshed: { far: .03, roof: .065, near: 0, verb: [.55, .16], floor: 'straw', tune: 1, mus: 'town:shed:day' },
   street: { far: 0, roof: .03, near: .065, verb: [1.0, .08], floor: 'wet', tune: 1, mus: 'town:gate:day' }, none: { far: .02, roof: 0, near: 0, verb: [1, .1], floor: 'wood', tune: 1 }
 };
-const FIRE = { hall: [2.15, .4, -.75, .055], kitchen: [0, .4, -2.4, .16] };
+const FIRE = { hall: [2.15, .4, -.75, .055], kitchen: [-1.9, .4, -20.7, .16] };
 
 let A = null, B = null, cur = 'none', night = false, half = 0, ear = { x: 0, y: 1.5, z: 0, yaw: 0 }, held = null;
 function up() { // 第一次有聲音時才建立

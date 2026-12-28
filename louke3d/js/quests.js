@@ -2,14 +2,14 @@
 import * as THREE from 'three';
 import S from './day_data.js';
 import { loadActor } from './actor.js';
-import { questProp, nightify } from './rooms.js';
+import { questProp } from './rooms.js';
 import { UPY, STATIONS } from './world.js';
 import { tip } from './tips.js';
 
 const TIP = 1;   // 好感到 1 就會開口（原作是 2；這裡只有三天）
 // 要去某個地方做的步驟：at 站的位置，pos 東西在哪裡。room2 用房間自己的座標
 const SPOT = {
-  shen1: ['yard', [-3.75, .3, -2.55], [-3.15, -2.0]], zhou1: ['yard', [-1.15, .8, -4.75], [-1.2, -3.7]], he1: ['yard', [3.9, .6, 4.55], [2.85, 4.4]], tou1: ['yard', [-2.45, .12, -3.75], [-1.95, -3.3]], gu1: ['woodshed', [-1.76, .5, 1.1], [-1.2, .8]], ye1: ['room2', [-2.5, .85, 1.45], [-1.3, 1.45]],
+  shen1: ['yard', [-3.75, .3, -2.55], [-3.15, -2.0]], zhou1: ['yard', [-1.15, .8, -4.75], [-1.2, -3.7]], he1: ['yard', [3.9, .6, 4.55], [2.85, 4.4]], tou1: ['yard', [-2.45, .12, -3.75], [-1.95, -3.3]], gu1: ['woodshed', [-1.45, .5, .85], [-.75, .7]], ye1: ['room2', [-2.5, .85, 1.45], [-1.3, 1.45]],
   han1: ['hall', [3.45, 1.15, -3.9], [2.7, -3.9]], doctor2: ['hall', [3.45, 1.15, -3.9], [2.7, -3.9]], liu2: ['hall', [-.35, 1.0, -3.35], [.35, -2.5]], qin1: ['kitchen', [-.78, 1.0, -2.68], [-.78, -1.72]], qin2: ['hall', [-1.75, .9, -1.9], [-.7, -1.2]]
 };
 // 東西擺在哪裡：[地點, 種類, 位置, 轉向, 什麼時候看得到]
@@ -53,17 +53,17 @@ export function makeQuests(E) {
   const options = n => n.p.st !== 'in' ? [] : at(n.id).map(q => { const s = q.steps[qs(q.id).step], c = price(s), first = qs(q.id).step === 0; return { t: `【${q.title}】${s.label}${c ? `（${c} 文）` : ''}`, c: 'yes', off: g0().coins < c || !first && g0().ap < 1, v: () => run(q, n) }; });
   // ---- 地點 ----
   function spots() {
-    const l = [], G = g0(); if (!G || G.phase !== 'day') return l; for (const q of S.quests) { const s = Q()[q.id]; if (!s || s.done || s.broken || !stay(q.owner)) continue; const step = q.steps[s.step], sp = SPOT[q.id + s.step]; if (!step || !sp) continue; const [where, pos, to] = sp, r = E.places.hall?.rooms.find(r => r.id === where); if (r ? !(E.pl.id === 'hall' && r.open > .5) : E.pl.id !== where) continue;
-      const w = r ? r.w(pos[0], pos[2]) : { x: pos[0], z: pos[2] }, a = r ? r.w(to[0], to[1]) : { x: to[0], z: to[1] }; l.push(s.spot?.k === s.step ? s.spot.o : hold(s, { n: `【${q.title}】`, v: step.label, g: 1, pos: E.V3(w.x, pos[1] + (r ? UPY : 0), w.z), r: .5, at: a, lv: r ? 'up' : 'dn', act: () => run(q, null) })); } return l;
+    const l = [], G = g0(); if (!G || G.phase !== 'day') return l; for (const q of S.quests) { const s = Q()[q.id]; if (!s || s.done || s.broken || !stay(q.owner)) continue; const step = q.steps[s.step], sp = SPOT[q.id + s.step]; if (!step || !sp) continue; const [where, pos, to] = sp, r = E.zn(where); if (!E.W.vis.has(where) || (r?.y ? E.inRoom()?.id !== where && r.doors[0].open < .5 : E.whereN() !== where)) continue;
+      const w = r ? r.w(pos[0], pos[2]) : { x: pos[0], z: pos[2] }, a = r ? r.w(to[0], to[1]) : { x: to[0], z: to[1] }; l.push(s.spot?.k === s.step ? s.spot.o : hold(s, { n: `【${q.title}】`, v: step.label, g: 1, pos: E.V3(w.x, pos[1] + (r?.y || 0), w.z), r: .5, at: a, lv: r?.y ? 'up' : 'dn', act: () => run(q, null) })); } return l;
   }
   const hold = (s, o) => { Object.defineProperty(s, 'spot', { value: { k: s.step, o }, enumerable: false, configurable: true, writable: true }); return o; };
   // ---- 道具 ----
   const dressed = {};
   function dress(id) {
-    for (const o of dressed[id] || []) { o.removeFromParent(); o.traverse(m => m.geometry?.dispose()); } const l = dressed[id] = [], n = k => { const s = Q()[k]; return s ? s.done ? 9 : s.step : 0; }; if (!g0()) return; const r = E.places.hall?.rooms.find(r => r.id === id), par = r ? r.g : E.places[id]?.sc.sc; if (!par) return;
+    for (const o of dressed[id] || []) { o.removeFromParent(); o.traverse(m => m.geometry?.dispose()); } const l = dressed[id] = [], n = k => { const s = Q()[k]; return s ? s.done ? 9 : s.step : 0; }; if (!g0()) return; if (!E.pl) return; const r = E.zn(id), par = r ? r.g : E.pl.sc.body;
     for (const [w, k, p, ry, f] of PROPS) if (w === id && f(n)) { const o = questProp(X.mats(), k); o.position.set(...p); o.rotation.y = ry; par.add(o); l.push(o); }
   }
-  const dressAll = () => { for (const id of ['hall', 'yard']) if (E.places[id]) dress(id); for (const r of E.places.hall?.rooms || []) if (r.ready) dress(r.id); };
+  const dressAll = () => { dress('hall'); for (const r of E.pl?.rooms || []) if (r.ready) dress(r.id); };
 
   // ---- 推進一步 ----
   async function run(q, n) {
@@ -97,17 +97,17 @@ export function makeQuests(E) {
   // ---- 演出：換到那個地方，把人擺好，鏡頭慢慢推 ----
   let saved = null;
   async function show(v) {
-    await fade(1, .45); X.hideDialog(); E.cut = true; X.hold(3); const hall = ['hall', 'up', 'room2'].includes(v.at), q = E.place(hall ? 'hall' : v.at), room = v.at === 'room2' && q.rooms.find(r => r.id === 'room2'), y = room || v.at === 'up' ? UPY : 0; saved = { sc: E.pl.sc, vis: [], back: [], add: [], C: { p: X.C.p.clone(), l: X.C.l.clone(), f: X.C.f, par: X.C.par, sway: X.C.sway, k: X.C.k }, room: null, q };
-    for (const pl of Object.values(E.places)) for (const n of pl.npcs) { saved.vis.push([n.a.group, n.a.group.visible]); n.a.group.visible = false; for (const b of pl.blobs) b[0].visible = false; } for (const s of q.stools || []) { saved.vis.push([s, s.visible]); s.visible = true; }
-    if (room) { saved.room = [room, room.open]; st.hall.lightRoom(room); room.set(1); } const cast = v.cast.filter(c => ppl(c[0]) && isIn(c[0])).map(c => { if (!room) return c; const w = room.w(c[1], c[2]); return [c[0], w.x, w.z, c[3] - Math.PI / 2, c[4]]; });
+    await fade(1, .45); X.hideDialog(); E.cut = true; X.hold(3); const zone = v.at === 'up' ? 'hall' : v.at, room = E.zn(zone) || null, q = E.pl, W0 = E.W, y = room?.y || (v.at === 'up' ? UPY : 0); saved = { zone: W0.zone, vis: [], back: [], add: [], C: { p: X.C.p.clone(), l: X.C.l.clone(), f: X.C.f, par: X.C.par, sway: X.C.sway, k: X.C.k }, q }; W0.look(zone); W0.snap();
+    for (const n of q.npcs) { saved.vis.push([n.a.group, n.a.group.visible]); n.a.group.visible = false; } for (const b of q.blobs) b[0].visible = false; for (const s of q.stools) { saved.vis.push([s, s.visible]); s.visible = true; }
+    const cast = v.cast.filter(c => ppl(c[0]) && isIn(c[0])).map(c => { if (!room) return c; const w = room.w(c[1], c[2]); return [c[0], w.x, w.z, c[3] + room.ang, c[4]]; });
     if (v.crowd) for (const p of E.here(g0()).filter(p => !cast.some(c => c[0] === p.id)).slice(0, v.crowd)) { const i = cast.length - v.cast.length, s = STATIONS[i]; if (s) cast.push([p.id, s.x, s.z, s.ry, 'sit']); }
-    for (const [id, x, z, ry, mv] of cast) { let a; try { a = await loadActor(id, X.texCap()); } catch { continue; } const pl = Object.values(E.places).find(p => p.npcs.some(n => n.a === a)), n = pl?.npcs.find(n => n.a === a), gr = a.group; if (n) { saved.back.push({ a, parent: gr.parent, p: gr.position.clone(), r: gr.rotation.y, m: a.move, drop: pl !== E.pl }); if (pl !== E.pl) X.keep(a); } else { X.put(q.sc.sc, a); saved.add.push(a); } q.sc.sc.add(gr); gr.position.set(x, y, z); gr.rotation.set(0, ry, 0); gr.visible = true; a.look = null; a.walk = 0; a.play(a.len(mv) ? mv : 'idle', 0); a.glow(v.night ? 1.25 : 1.95); if (mv === 'sit') { const s = (q.seats || []).findIndex(s => Math.hypot(s.x - x, s.z - z) < .1); if (s >= 0 && q.stools[s]) q.stools[s].visible = false; } }
-    if (v.at === 'yard') dress('yard'); if (v.prop) { const o = questProp(X.mats(), v.prop), p = PROPS.find(p => p[1] === v.prop); if (!(dressed.hall || []).length) { o.position.set(...p[2]); o.rotation.y = p[3]; q.sc.sc.add(o); saved.prop = o; } } if (v.night) { const key = nightify(X.mats(), q.sc, true); key.position.set(...v.night); key.target.position.set(v.cast[0][1], .6, v.cast[0][2]); if (hall) q.sc.hand = 30; else key.intensity = 30; q.sc.peek.position.set(...v.night); q.sc.peek.distance = 5; q.sc.peek.intensity = 3.2; saved.night = q.sc; }
-    const W = a => { if (!room) return a; const w = room.w(a[0], a[2]); return [w.x, a[1] + UPY, w.z]; }, [p, l, f, to] = [W(v.cam[0]), W(v.cam[1]), v.cam[2], W(v.cam[3])]; $('hud').classList.remove('on'); { const sad = ['shen', 'wang', 'chen', 'qian', 'doctor', 'tou', 'han'].some(k => VIG[k] === v); E.snd.where(room ? 'room1' : v.at); E.snd.tune(v === VIG.su ? 'quiet' : `town:${sad ? 'elegy' : 'vow'}:day`); E.cast = cast.map(c => ({ id: c[0], p: ppl(c[0]), mode: 'at', pos: { x: c[1], y, z: c[2] }, a: { move: c[4] } })); } X.setCur(q.sc); view(p, l, f, { cut: 1, par: .5, sway: .5 }); await sleep(60); view(to, l, f, { k: .22, par: .5, sway: .5 }); await fade(0, .8);
+    for (const [id, x, z, ry, mv] of cast) { let a; try { a = await loadActor(id, X.texCap()); } catch { continue; } const n = q.npcs.find(n => n.a === a), gr = a.group; if (n) { saved.back.push({ a, parent: gr.parent, p: gr.position.clone(), r: gr.rotation.y, m: a.move }); } else { X.put(q.sc.sc, a); saved.add.push(a); } q.sc.sc.add(gr); gr.position.set(x, y, z); gr.rotation.set(0, ry, 0); gr.visible = true; a.look = null; a.walk = 0; a.play(a.len(mv) ? mv : 'idle', 0); a.glow(v.night ? 1.25 : 1.95); if (mv === 'sit') { const s = (q.seats || []).findIndex(s => Math.hypot(s.x - x, s.z - z) < .1); if (s >= 0 && q.stools[s]) q.stools[s].visible = false; } }
+    dress(zone); const at3 = a => { if (!room) return a; const w = room.w(a[0], a[2]); return [w.x, a[1] + (room.y || 0), w.z]; }; if (v.prop && !(dressed.hall || []).length) { const o = questProp(X.mats(), v.prop), p = PROPS.find(p => p[1] === v.prop); o.position.set(...p[2]); o.rotation.y = p[3]; q.sc.sc.add(o); saved.prop = o; } if (v.night) { const n = at3(v.night); W0.setNight(true); W0.hand = { p: E.V3(...n), t: E.V3(cast[0][1], .6, cast[0][2]), i: 30 }; q.sc.peek.position.set(...n); q.sc.peek.distance = 5; q.sc.peek.intensity = 3.2; saved.night = true; }
+    const [p, l, f, to] = [at3(v.cam[0]), at3(v.cam[1]), v.cam[2], at3(v.cam[3])]; $('hud').classList.remove('on'); { const sad = ['shen', 'wang', 'chen', 'qian', 'doctor', 'tou', 'han'].some(k => VIG[k] === v); E.snd.where(v.at); E.snd.tune(v === VIG.su ? 'quiet' : `town:${sad ? 'elegy' : 'vow'}:day`); E.cast = cast.map(c => ({ id: c[0], p: ppl(c[0]), mode: 'at', pos: { x: c[1], y, z: c[2] }, a: { move: c[4] } })); } view(p, l, f, { cut: 1, par: .5, sway: .5 }); await sleep(60); view(to, l, f, { k: .22, par: .5, sway: .5 }); await fade(0, .8);
   }
   async function hide() {
-    if (!saved) return; const s = saved; saved = null; await fade(1, .45); X.hideDialog(); if (s.night) nightify(X.mats(), s.night, false); if (s.prop) s.prop.removeFromParent(); for (const b of s.back) { b.parent ? b.parent.add(b.a.group) : b.a.group.removeFromParent(); b.a.group.position.copy(b.p); b.a.group.rotation.set(0, b.r, 0); b.a.play(b.m, 0); b.a.glow(1.95); if (b.drop) X.drop(b.a); } for (const a of s.add) { X.drop(a); a.group.removeFromParent(); } for (const [o, v] of s.vis) o.visible = v; if (s.room) s.room[0].set(s.room[1]);
-    X.setCur(s.sc); view([s.C.p.x, s.C.p.y, s.C.p.z], [s.C.l.x, s.C.l.y, s.C.l.z], s.C.f, { cut: 1, par: s.C.par, sway: s.C.sway }); E.cut = false; E.cast = null; E.snd.place(E.pl.id, false, g0().half); $('hud').classList.add('on'); await fade(0, .5);
+    if (!saved) return; const s = saved; saved = null; await fade(1, .45); X.hideDialog(); if (s.night) E.W.setNight(false); if (s.prop) s.prop.removeFromParent(); for (const b of s.back) { b.parent ? b.parent.add(b.a.group) : b.a.group.removeFromParent(); b.a.group.position.copy(b.p); b.a.group.rotation.set(0, b.r, 0); b.a.play(b.m, 0); b.a.glow(1.95); } for (const a of s.add) { X.drop(a); a.group.removeFromParent(); } for (const [o, v] of s.vis) o.visible = v;
+    E.W.look(s.zone); E.W.snap(); view([s.C.p.x, s.C.p.y, s.C.p.z], [s.C.l.x, s.C.l.y, s.C.l.z], s.C.f, { cut: 1, par: s.C.par, sway: s.C.sway }); E.cut = false; E.cast = null; E.snd.place(/^(room|up)/.test(E.whereN()) ? 'hall' : E.whereN(), false, g0().half); $('hud').classList.add('on'); await fade(0, .5);
   }
 
   // ---- 頭上的記號、住客簿、隔天與結局 ----
