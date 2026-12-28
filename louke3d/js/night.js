@@ -84,11 +84,11 @@ export function makeNight(E) {
     const id = ev.at === 'up' ? 'hall' : ev.at; for (const b of N.beds[E.roomOf(ev.p.id)] || []) if (b.p === ev.p && !b.out) { const n = E.npcs.find(n => n.p === ev.p); if (n && E.seen(vis.copy(n.pos).setY(n.pos.y + .6))) { N.ev = null; N.cue = ''; N.wait = 4; hud(); return; } if (n) drop(n); b.out = true; b.set(false); }   // 你正看著他睡，就換下一件事
     if (E.pl.id === id && !ev.at.startsWith('room')) { const p = AT[ev.at]; if (p && Math.hypot(p.x - F.x, p.z - F.z) < 3.5 && (ev.at !== 'up' || F.lv === 'up')) { N.list.push({ ...ev, at: E.shuffle(['hall', 'kitchen', 'yard'].filter(k => k !== E.pl.id))[0] }); N.ev = null; N.wait = .5; return; } cast(E.pl, ev); }
   }
-  const done = () => { if (N.ev) N.ev.back = true; N.ev = null; N.cue = ''; N.wait = NIGHT.gap; hud(); };
+  const done = () => { SFX.setDread(false); if (N.ev) N.ev.back = true; N.ev = null; N.cue = ''; N.wait = NIGHT.gap; hud(); };
 
   // ---- 撞見換臉 ----
   function peel(ev, dt) {
-    const n = ev.n, on = n && E.npcs.includes(n); if (!ev.go) { if (ev.t > NIGHT.wait + 10 && !on) { toast('聲音停了。'); return done(); } if (!on || !n.a.fk) return; const d = Math.hypot(n.pos.x - F.x, n.pos.z - F.z), k = E.pl.id === 'hall' && F.lv !== 'dn' ? 7 : 5.2; if (d < k && E.seen(vis.copy(n.pos).setY(n.pos.y + 1.2))) { ev.go = 1; ev.g = 0; n.a.fk.peel(E.pl.sc.sc, false); SFX.far('rip', 0, .9); } return; }
+    const n = ev.n, on = n && E.npcs.includes(n); if (!ev.go) { if (ev.t > NIGHT.wait + 10 && !on) { toast('聲音停了。'); return done(); } if (!on || !n.a.fk) return; const d = Math.hypot(n.pos.x - F.x, n.pos.z - F.z), k = E.pl.id === 'hall' && F.lv !== 'dn' ? 7 : 5.2; if (d < k && E.seen(vis.copy(n.pos).setY(n.pos.y + 1.2))) { ev.go = 1; ev.g = 0; n.a.fk.peel(E.pl.sc.sc, false); SFX.setDread(true); SFX.far('rip', 0, .9); } return; }
     if (!on) { if (ev.saw) saw(ev); return done(); } ev.g += dt; if (!ev.saw && ev.g > 2.5) { ev.saw = true; SFX.reveal(); } if (ev.go === 1 && ev.g > 6.4) { ev.go = 2; n.stare = true; SFX.sting(); } if (ev.go === 2 && ev.g > 8.2) { const d = Math.hypot(n.pos.x - F.x, n.pos.z - F.z); if (d < 7.5 && F.lv !== 'up') return caught(ev); saw(ev); drop(n); toast('你往後退了一步。再看的時候，那裡已經沒有人了。'); done(); }
   }
   const saw = ev => { if (ev.noted) return; ev.noted = true; note(ev.p, `你親眼看見：三更時在${NM[ev.at]}，把自己的臉皮撕了下來`); };
@@ -100,7 +100,7 @@ export function makeNight(E) {
   }
   // ---- 趕上了 ----
   async function rescue(ev) {
-    const n = ev.n, v = ev.v; ev.back = true; E.begin(); const h = n.a.headAt(V(0, 0, 0)), ex = E.eye.clone(), d = ex.clone().sub(h).setY(0).normalize(); view([h.x + d.x * 2.3, n.nav.y + 1.55, h.z + d.z * 2.3], [h.x, h.y - .3, h.z], 46, { k: 2.4, par: .4, sway: .8 }); await say('', `門一開，${nm(v)}的床邊站著一個人影。`, true); X.hideDialog(); n.stare = true; SFX.sting(); await sleep(1500); view([h.x + d.x * 1.0, h.y + .03, h.z + d.z * 1.0], [h.x, h.y - .06, h.z], 38, { k: 5, par: .3 }); X.jolt(1); SFX.jolt(); await sleep(750); N.dark = true; await fade(1, .1); drop(n);
+    const n = ev.n, v = ev.v; ev.back = true; E.begin(); const h = n.a.headAt(V(0, 0, 0)), ex = E.eye.clone(), d = ex.clone().sub(h).setY(0).normalize(); view([h.x + d.x * 2.3, n.nav.y + 1.55, h.z + d.z * 2.3], [h.x, h.y - .3, h.z], 46, { k: 2.4, par: .4, sway: .8 }); await say('', `門一開，${nm(v)}的床邊站著一個人影。`, true); X.hideDialog(); n.stare = true; SFX.setDread(true); SFX.sting(); await sleep(1500); view([h.x + d.x * 1.0, h.y + .03, h.z + d.z * 1.0], [h.x, h.y - .06, h.z], 38, { k: 5, par: .3 }); X.jolt(1); SFX.jolt(); await sleep(750); N.dark = true; await fade(1, .1); drop(n);
     note(ev.p, `三更時站在${nm(v)}的床邊，臉上不是原來的臉`); E.aff(v, 2); const s = E.npcs.find(o => o.p === v); if (s) { s.wake = true; s.a.shut(-1); } await sleep(700); await X.narrate([`一陣風從你身邊擠了過去。\n等你把燈重新點亮，床邊已經沒有人了。`, v.id === 'yagu' || P[v.id].blind ? `${nm(v)}抓著被子坐了起來，渾身都在發抖。\n今晚，你來得剛好。` : `${nm(v)}抓著被子，牙齒直打顫：\n「剛剛……有人在摸我的臉。」`]); N.dark = false; N.saved = v; done(); E.busy = false; await fade(0, .8); E.live = true;
   }
 
@@ -121,12 +121,12 @@ export function makeNight(E) {
   function enter() { nightMats(X.mats(), true); N.key = nightify(X.mats(), E.pl.sc, true); if (!N.seenSc.includes(E.pl.sc)) N.seenSc.push(E.pl.sc); }
   function tidy() { for (const q of N.seenSc) nightify(X.mats(), q, false); nightMats(X.mats(), false); N.model.removeFromParent(); }
   function gone(id) { for (const b of N.beds[id] || []) { b.g.removeFromParent(); b.g.traverse(o => { o.geometry?.dispose(); }); } delete N.beds[id]; if (N.ev?.n && (id === N.ev.at || id === 'hall' && N.ev.at === 'up')) { const n = N.ev.n; N.ev.n = null; if (N.ev.go) { if (N.ev.saw) saw(N.ev); N.ev.back = true; N.ev = null; N.cue = ''; N.wait = NIGHT.gap; } void n; } }
-  async function finish() { E.live = false; E.busy = true; X.hideDialog(); if (E.pl) await fade(1, .8); const r = { lost: N.lost || (N.took && !N.saved && isIn(N.took.v) && isIn(N.took.f) ? N.took.v : null), saved: N.saved }; const f = N.res; E.stop(); tidy(); N = null; f(r); }
+  async function finish() { SFX.setDread(false); E.live = false; E.busy = true; X.hideDialog(); if (E.pl) await fade(1, .8); const r = { lost: N.lost || (N.took && !N.saved && isIn(N.took.v) && isIn(N.took.f) ? N.took.v : null), saved: N.saved }; const f = N.res; E.stop(); tidy(); N = null; f(r); }
   async function burnt() { E.begin(); N.dark = true; SFX.lamp(); await say('', '燈籠晃了兩下，滅了。\n你摸著牆，慢慢走回房裡。', true); finish(); }
   const rules = {
     tick, fill, enter, talk, spots, hud, gone, verb: h => h.mode === 'sleep' ? '照一照' : '說話',
     async leave() { E.begin(); if (await E.ask1('', N.ev ? `${N.cue}。\n真的要回房去睡嗎？` : '要回房去睡了嗎？', [{ t: '回房', v: 1 }, { t: '再看看', e: 1, v: 0 }])) return finish(); X.hideDialog(); E.busy = false; E.live = true; },
-    abort() { if (N) { tidy(); N = null; } }
+    abort() { SFX.setDread(false); if (N) { tidy(); N = null; } }
   };
   return {
     get state() { return N; }, finish,

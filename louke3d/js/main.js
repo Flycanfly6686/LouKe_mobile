@@ -7,6 +7,7 @@ import { makeDay, makeFake, fakesIn, here, isIn, note } from './day.js';
 import { makeNight } from './night.js';
 import S from './day_data.js';
 import { DIFF, rule } from './rules.js';
+import SND from './sound.js';
 import { tip, closeTip, clearTips, tipsOn, setTips, HELP } from './tips.js';
 import { Post } from './post.js';
 import * as W from './world.js';
@@ -65,7 +66,7 @@ async function narrate(ls) { $('narr').classList.add('on'); for (const l of ls) 
 function acts(l) { const g = document.createElement('span'); g.className = 'end'; const bs = l.map(a => { const b = document.createElement('button'); b.textContent = a.t; b.className = a.c || ''; b.disabled = !!a.off; b.onclick = () => { b.blur(); a.f(); }; if (a.e) { g.append(b); return null; } return b; }).filter(Boolean); $('acts').replaceChildren(...bs, ...(g.children.length ? [g] : [])); }
 const fade = (to, d = .6) => { const a = post.U.fade.value; return tween(d, k => post.U.fade.value = a + (to - a) * k); };
 const cut = async f => { auto.hold(2.5); await fade(1, .45); await f(); await sleep(60); await fade(0, .6); auto.hold(1.2); };
-let pr = null; function panel(h, cls = '') { $('panel-in').innerHTML = h; $('panel-in').className = cls; $('panel').classList.add('on'); $('panel-in').scrollTop = 0; return new Promise(r => pr = r); }
+let pr = null; function panel(h, cls = '') { if (cls === 'paper' || /住客簿/.test(h)) SND.one('paper'); $('panel-in').innerHTML = h; $('panel-in').className = cls; $('panel').classList.add('on'); $('panel-in').scrollTop = 0; return new Promise(r => pr = r); }
 function closePanel() { if (!$('panel').classList.contains('on') || $('panel-in').classList.contains('lock')) return; $('panel').classList.remove('on'); const r = pr; pr = null; r && r(); }
 $('panel').addEventListener('click', e => { if (e.target.id === 'panel' || e.target.closest('[data-x]')) { if (e.target.closest('[data-x]')) $('panel-in').classList.remove('lock'); closePanel(); } });
 
@@ -88,7 +89,7 @@ const zhou0 = async () => { const a = await loadActor('zhou', texCap()); try { a
 // ---------- 主畫面 ----------
 async function title() {
   day.stop(); clearTips(); const sv = loadSave(); $('b-cont').hidden = !sv; if (sv) $('b-cont').textContent = `繼續（第${N3[sv.phase === 'day' ? sv.day - 1 : sv.day]}${sv.phase === 'day' ? '天' : '夜'}）`;
-  clearFigs(); lampOn = 0; post.U.red.value = 0; post.U.glitch.value = 0; const a = put(st.street.sc, await zhou0()); a.fk?.set(1); a.group.position.set(-.34, 0, -1.45); a.group.rotation.y = .1; a.glow(1.7); a.play(a.fk ? 'lurk' : 'idle', 0); a.update(0, .5); a.look = cp; const h = a.headAt(new THREE.Vector3()).y; st.street.setDoor(1); cur = st.street; view([.06, h + .02, -.20], [.06, h - .10, -1.45], 36, { cut: 1 }); $('title').classList.add('on'); $('hud').classList.remove('on'); SFX.setAmbience('title');
+  clearFigs(); lampOn = 0; post.U.red.value = 0; post.U.glitch.value = 0; const a = put(st.street.sc, await zhou0()); a.fk?.set(1); a.group.position.set(-.34, 0, -1.45); a.group.rotation.y = .1; a.glow(1.7); a.play(a.fk ? 'lurk' : 'idle', 0); a.update(0, .5); a.look = cp; const h = a.headAt(new THREE.Vector3()).y; st.street.setDoor(1); cur = st.street; view([.06, h + .02, -.20], [.06, h - .10, -1.45], 36, { cut: 1 }); $('title').classList.add('on'); $('hud').classList.remove('on'); SND.where('none'); SFX.setAmbience('title');
 }
 // 選難度。回傳難度，關掉就是不玩了
 async function chooseDiff() {
@@ -132,9 +133,9 @@ async function night() {
   G.g = ids.map(id => Object.assign(G.ppl[id], person(id), { night: n + 1, asked: new Set() })); const k = shuffle(['eye', 'hand', 'doc']), sly = Math.random() < R.sly[n] ? fk[0] : null;   // sly：三端破綻都不顯的，只能靠鹽茶、問話和白天慢慢看
   for (const id of fk) { const p = G.ppl[id]; let t = null; if (id !== sly) { t = k.pop(); if (P[id].blind && t === 'eye') { t = k.pop() || 'doc'; k.push('eye'); } } makeFake(p, t); }
   (async () => { for (const i of ids) try { await loadActor(i, texCap()); } catch { } })();   // 一位一位先下載；真的要用時還沒好，叩門前會等
-  SFX.setAmbience('quiet'); SFX.setUnease(0); clearFigs(); st.street.setDoor(0); cur = st.street; V.shut({ cut: 1 }); $('hud').classList.remove('on');
+  SND.stop(); SND.where('none'); SFX.setDread(false); SFX.setAmbience('quiet'); SFX.setUnease(0); clearFigs(); st.street.setDoor(0); cur = st.street; V.shut({ cut: 1 }); $('hud').classList.remove('on');
   await narrate(n ? [`${today()}。第${N3[n]}夜。\n雨還沒有停，門外又傳來了腳步聲。\n今夜，還有五個人要來。`] : [D.intro[0], D.intro[1], D.intro[2], '你是歸雁樓的掌櫃。\n接下來三夜，每夜有五個人叩門。\n放誰進來，由你決定。']); $('b-notice').textContent = '看告示'; $('b-dusk').hidden = true; hud(0); $('hud').classList.add('on');
-  await panel(noticeHtml(), 'paper'); SFX.setAmbience('outdoor'); auto.hold(2); await fade(0, 1);
+  await panel(noticeHtml(), 'paper'); SND.place('street'); auto.hold(2); await fade(0, 1);
   for (let i = 0; i < 5; i++) await knock(G.g[i], i);
 }
 const hud = i => { $('h-info').textContent = `第${N3[G.day]}夜　${i + 1}／5`; $('h-items').textContent = `燈油 ${G.oil}　鹽 ${G.salt}`; };
@@ -142,7 +143,7 @@ async function knock(p, i) {
   clearFigs(); hud(i); st.street.setDoor(0); V.shut(); let a, w = setTimeout(() => say('', '雨聲裡，有腳步聲慢慢靠近。'), 1200); for (;;) { try { a = await loadActor(p.id, texCap()); break; } catch (e) { console.error(e); clearTimeout(w); await new Promise(r => { say('', '角色模型下載失敗，請檢查網路。'); acts([{ t: '重新下載', f: () => { acts([]); r(); } }]); }); } } clearTimeout(w); hideDialog();
   p.f = put(st.street.sc, a); a.group.position.set(0, 0, OUT); a.group.rotation.y = 0; a.glow(2.0); a.update(0, .5); p.h = a.headAt(new THREE.Vector3()).y; a.look = cp; a.lookMax = .9; auto.hold(1.5);
   await sleep(900); SFX.knock(); for (const d of [0, 320, 320]) setTimeout(() => shake = .03, d); await say('', '叩、叩、叩。', true);
-  SFX.door(); V.guest(p, { k: 1.7 }); a.play('bow', 0); await tween(1.3, k => st.street.setDoor(k)); tween(Math.max(.3, a.len('bow') - 1.6), () => { }).then(() => { if (p.f === a && a.move === 'bow') a.play('idle', .5); }); const done = new Promise(r => p.done = r); door(p); say(P[p.id].name, P[p.id].knock); tip(['door', 'salt', 'sly'][i]); const open = await done; for (const k of ['door', 'salt', 'sly']) closeTip(k); hideDialog(); lampOn = 0; a.eyes(0);
+  SFX.door(); SND.one('gate', null, 0, 0, .5); V.guest(p, { k: 1.7 }); a.play('bow', 0); await tween(1.3, k => st.street.setDoor(k)); tween(Math.max(.3, a.len('bow') - 1.6), () => { }).then(() => { if (p.f === a && a.move === 'bow') a.play('idle', .5); }); const done = new Promise(r => p.done = r); door(p); say(P[p.id].name, P[p.id].knock); tip(['door', 'salt', 'sly'][i]); const open = await done; for (const k of ['door', 'salt', 'sly']) closeTip(k); hideDialog(); lampOn = 0; a.eyes(0);
   if (open) { view([.72, 1.5, 1.7], [-.1, 1.15, -1], 40, { k: 1.8 }); await say('', `你拉開門閂。\n${P[p.id].name}跨過門檻，走進了歸雁樓。`, true); hideDialog(); const v = Math.max(.6, ACTORS[p.id].pace * 1.35), D = 1.9; a.look = null; a.walk = v; await Promise.all([tween(D / v, k => { a.group.position.z = OUT + D * k; }, k => k), sleep(Math.max(300, D / v * 1000 - 900)).then(() => fade(1, .8))]); }
   else { a.look = cp; SFX.door(); V.shut({ k: 1.6 }); await tween(.9, k => st.street.setDoor(1 - k)); await say('', '你沒有開門。\n門外靜了很久，腳步聲才慢慢遠去。', true); await fade(1, .5); }
   p.f = null; hideDialog(); clearFigs(); a.reset(); st.street.setDoor(0); V.shut({ cut: 1 }); if (i < 4) { await sleep(350); await fade(0, .8); }
@@ -169,7 +170,7 @@ async function hands(p) {
 }
 // 三更：畫皮太多就屠樓（回傳 true）；否則可能換掉一個活人、可能做噩夢
 async function deep() {
-  $('hud').classList.remove('on'); await fade(1, .3); await narrate(['五個人都來過了。\n你閂上門，吹熄了大堂的燈。', '三更。']); const F = fakesIn(G), guest = here(G).filter(p => P[p.id].kind === 'guest');
+  $('hud').classList.remove('on'); await fade(1, .3); await narrate(['五個人都來過了。\n你閂上門，吹熄了大堂的燈。']); SND.where('hall', true); SND.one('geng', null, 0, 0, .55); await narrate(['三更。']); const F = fakesIn(G), guest = here(G).filter(p => P[p.id].kind === 'guest');
   if (F.length * 2 > here(G).length + 1) { await scare(rnd(F)); return true; }
   // 提燈巡樓：自己去看是什麼聲音；不去就照舊，隔天才知道
   acts([{ t: '提燈出去巡樓', c: 'yes', f: () => go1(1) }, { t: '關好房門，睡覺', f: () => go1(0) }]); let go1; const pick1 = new Promise(r => go1 = v => { acts([]); r(v); }); say('', '樓裡好像有動靜。\n要提著燈，出去看看嗎？'); const out = guest.length ? await pick1 : 0; hideDialog();
@@ -192,15 +193,16 @@ function dawn() {
   pg.push((k ? `你在櫃台點收昨夜的房錢：${k} 位客人，共 ${cash + paper} 文。` + (paper ? `\n可是有 ${paper} 文……摸起來是紙做的。\n樓裡有人付的是冥錢。` : '\n每一枚都是真銅錢。') : '昨夜沒有付現錢的客人。') + `\n你手上還有 ${G.coins} 文。`); return pg;
 }
 async function ending(lost) {
-  clearTips(); store('louke3d_save', ''); const all = G.order.flat().map(id => G.ppl[id]).filter(p => p.night), F = fakesIn(G), l = (F.length ? [...shuffle([...F]), ...shuffle(here(G).filter(p => !p.fake))] : shuffle(here(G))).slice(0, 5); await fade(1, .5); await loadHall(l, lost || F.length);
-  await say('', lost ? '樓裡的畫皮多過了活人。牠們不再假裝了。' : F.length ? '第三天的黃昏，大堂裡站滿了人。\n有人在笑。' : '第三天的黃昏，雨停了一會兒。\n你數了兩遍，一個也沒有多，一個也沒有少。', true); hideDialog(); if (!lost) { const ep = day.quest.epilogues(G); if (ep.length) { await fade(1, .8); await narrate(ep); await fade(0, .8); } }
+  clearTips(); lostNow = !!lost; store('louke3d_save', ''); const all = G.order.flat().map(id => G.ppl[id]).filter(p => p.night), F = fakesIn(G), l = (F.length ? [...shuffle([...F]), ...shuffle(here(G).filter(p => !p.fake))] : shuffle(here(G))).slice(0, 5); await fade(1, .5); await loadHall(l, lost || F.length);
+  await say('', lost ? '樓裡的畫皮多過了活人。牠們不再假裝了。' : F.length ? '第三天的黃昏，大堂裡站滿了人。\n有人在笑。' : '第三天的黃昏，雨停了一會兒。\n你數了兩遍，一個也沒有多，一個也沒有少。', true); hideDialog(); if (!lost) { const ep = day.quest.epilogues(G); if (ep.length) { SND.tune('town:credits:day'); await fade(1, .8); await narrate(ep); await fade(0, .8); } }
   const ok = p => p.fake ? !isIn(p) : ['in', 'left'].includes(p.st), tn = { eye: '破綻在眼睛', hand: '破綻在雙手', doc: '破綻在路引' }, fate = { in: '留在樓裡', refused: '擋在門外', expelled: '被你趕走', locked: '關在柴房', taken: '縣衙領走', dead: '死了', left: '離開了' }, good = all.filter(ok).length;
   await panel(`<h2>${lost ? '屠　樓' : F.length ? `樓裡還有 ${F.length} 張畫皮` : '歸雁樓守住了'}</h2><p>${lost ? '那一夜，歸雁樓裡沒有一個人活到天亮，包括你。<br>' : ''}${all.length} 個人叩過門，你看對了 ${good} 個。　難度：${rule(G).n}</p><div class="res">${all.map(p => `<div class="${ok(p) ? 'k' : 'x'}"><b>${esc(P[p.id].name)}</b><i>${p.fake ? '畫皮，' + (p.swap ? `第${N3[p.swap - 1]}夜在樓裡被換掉` : tn[p.tell] || '三端破綻都沒有露') : '活人'}</i><em>${fate[p.st]}</em></div>`).join('')}</div><div class="row"><button data-x>看完了</button></div>`, 'wide lock');
   acts([{ t: '重新開門', c: 'yes', f: () => begin(hideDialog) }, { t: '回主畫面', f: async () => { hideDialog(); await cut(title); } }]); $('dialog').classList.add('on', 'bare'); $('who').textContent = $('text').textContent = '';
 }
+let lostNow = false;
 async function loadHall(l, dark) {
   clearFigs(); const H = st.hall, sp = [[-.62, -.6, .05], [1.5, -2.6, -.2], [-2.6, -3.4, .25], [.45, -5.4, 0], [-1.35, -6.6, .1]]; H.setDay(0); for (let i = 0; i < l.length; i++) { const p = l[i], a = put(H.sc, await loadActor(p.id, day.texCap())); a.group.position.set(sp[i][0], 0, sp[i][1]); a.group.rotation.y = sp[i][2]; a.glow(dark ? 1.35 : 1.9); if (p.fake) { try { (await a.fake()).set(1); a.play('lurk', 0); a.look = cp; a.lookMax = 1.5; } catch (e) { console.error(e); } } a.update(0, Math.random() * 3); }
-  H.dim = dark ? .5 : 1; cur = H; view([.6, 1.8, 3.5], [-.2, 1.05, -5], 46, { cut: 1, par: 1.6 }); SFX.setAmbience('indoor'); auto.hold(2); await fade(0, 1.2); view([.25, 1.7, 2.7], [-.1, .95, -5], 46, { k: .35, par: 1.6 });
+  H.dim = dark ? .5 : 1; cur = H; view([.6, 1.8, 3.5], [-.2, 1.05, -5], 46, { cut: 1, par: 1.6 }); SND.place('hall'); SND.tune(`town:${dark ? l.length && G?.day >= NIGHTS && !lostNow ? 'endResult' : 'endTragic' : 'endSafe'}:day`); auto.hold(2); await fade(0, 1.2); view([.25, 1.7, 2.7], [-.1, .95, -5], 46, { k: .35, par: 1.6 });
 }
 const day = makeDay({ click, P, $, st, view, C, cp, cl, cam, tw, say, acts, sleep, SFX, toast, post, esc, narrate, panel, hideDialog, fade, tween, put, clearFigs, mats: () => M, build: id => st[id] = ({ kitchen: makeKitchen, yard: makeYard, woodshed: makeShed })[id](M, Q[qk]), keep: f => figs.push(f), roomCap: () => qk === 'low' ? 2 : 3, setCur: s => cur = s, hold: s => auto.hold(s), drop: f => { figs = figs.filter(x => x !== f); }, jolt(v = 1) { post.U.glitch.value = v; shake = .05 * v; tween(1, k => post.U.glitch.value = v * (1 - k)); if (v < 1) return; post.U.red.value = .8; tween(1.4, k => post.U.red.value = .8 * (1 - k)); }, crowd: () => ({ low: 5, mid: 6, high: 7, ultra: 8 })[qk], texCap }); day.texCap = texCap; const patrol = makeNight(day.engine);
 
@@ -223,7 +225,7 @@ $('g-prev').onclick = () => pick(gal.i - 1); $('g-next').onclick = () => pick(ga
 $('g-wire').onclick = () => { if (!gal.f) return; const w = gal.f.U.uWire; w.value = 1 - w.value; $('g-wire').textContent = w.value ? '看成品' : '看網格'; };
 // 大堂試走：從目前看的角色開始，兩人一組輪流從堂底走到門口
 let strollOn = 0; async function stroll() {
-  const tk = ++strollOn; let at = gal?.i ?? 3, last = at; const pair = async n => { const l = [ids[n % ids.length], ids[(n + 1) % ids.length]], fs = []; for (const id of l) fs.push(await anyFig(id)); clearFigs(); for (const f of fs) { put(st.hall.sc, f); f.setFull(true); f.glow?.(1.9); f.group.position.set(-.62, 0, -40); } last = n % ids.length; }; $('gal').classList.remove('on'); await cut(async () => { gal.f?.reset(); gal = null; await pair(at); st.hall.setDay(0); st.hall.dim = 1; cur = st.hall; view([.55, 1.45, 2.9], [-.45, .95, -4], 42, { cut: 1, par: 2 }); SFX.setAmbience('indoor'); });
+  const tk = ++strollOn; let at = gal?.i ?? 3, last = at; const pair = async n => { const l = [ids[n % ids.length], ids[(n + 1) % ids.length]], fs = []; for (const id of l) fs.push(await anyFig(id)); clearFigs(); for (const f of fs) { put(st.hall.sc, f); f.setFull(true); f.glow?.(1.9); f.group.position.set(-.62, 0, -40); } last = n % ids.length; }; $('gal').classList.remove('on'); await cut(async () => { gal.f?.reset(); gal = null; await pair(at); st.hall.setDay(0); st.hall.dim = 1; cur = st.hall; view([.55, 1.45, 2.9], [-.45, .95, -4], 42, { cut: 1, par: 2 }); SND.place('hall'); });
   acts([{ t: '回角色模型', f: async () => { strollOn++; hideDialog(); await cut(() => { clearFigs(); return gallery(last); }); } }]); $('dialog').classList.add('on', 'bare');
   const go1 = async (f, x0, z0, x1, z1, wait) => { f.group.position.set(x0, 0, z0); f.walk = 0; await sleep(wait); const D = Math.hypot(x1 - x0, z1 - z0), v = .8, yaw = Math.atan2(x1 - x0, z1 - z0); f.group.rotation.y = yaw; let d = 0; f.walk = v; await new Promise(r => { const g = dt => { d += dt * v * f.wk; const k = Math.min(1, d / D); f.group.position.set(x0 + (x1 - x0) * k, 0, z0 + (z1 - z0) * k); if (k >= 1 || tk !== strollOn) { tw.delete(g); r(); } }; tw.add(g); }); f.walk = 0; if (tk === strollOn) await tween(.8, k => { f.group.rotation.y = yaw * (1 - k) + (x1 > -.5 ? .1 : .2) * k; }); };
   while (tk === strollOn) { const [a, b] = figs; if (!b) break; b.group.position.z = -40; await Promise.all([go1(a, -.75, -8.8, -.2, -.55, 300), go1(b, -.7, -9.55, -.95, -.95, 900)]); await sleep(5000); if (tk !== strollOn) break; await fade(1, .5); at += 2; await pair(at); if (tk !== strollOn) break; await fade(0, .6); }

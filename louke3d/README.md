@@ -2,7 +2,7 @@
 瀏覽器限制 3D 程式不能直接雙擊 `index.html` 開啟，需要本機伺服器。Windows 裝好 Python 後，雙擊 `start.bat` 即可。
 
 - `js/main.js` 玩法與介面　`js/world.js` 場景建模　`js/actor.js` 角色模型　`js/hands.js` 門口的雙手特寫　`js/post.js` 墨綠版畫風後製
-- `js/rooms.js` 灶房、客房、後院、柴房　`js/day.js` 白天的玩法　`js/night.js` 三更巡樓　`js/quests.js` 個人託付　`js/rules.js` 難度　`js/tips.js` 教學提示與玩法說明　`js/crowd.js` 找路、走動、各人的作息　`js/autoq.js` 自動畫質　`js/lod.js` 遠近精細度
+- `js/rooms.js` 灶房、客房、後院、柴房　`js/day.js` 白天的玩法　`js/night.js` 三更巡樓　`js/quests.js` 個人託付　`js/rules.js` 難度　`js/tips.js` 教學提示與玩法說明　`js/audio.js` 配樂與音效　`js/sound.js` 有位置的聲音　`js/crowd.js` 找路、走動、各人的作息　`js/autoq.js` 自動畫質　`js/lod.js` 遠近精細度
 - `js/day_data.js` 白天的台詞，由 `tools/build_day.cjs` 從原作 `story.js` 產生
 - `js/data.js` 台詞，由 `tools/build_data.cjs` 從原作 `story.js` 產生
 - `art/` 標題字與雙手特寫，由 `tools/build_hands.py` 從原畫產生
@@ -20,6 +20,7 @@
 - 後院從灶房右邊的門出去，井邊的濕腳印每天可以追一次，七成停在畫皮住的那間。柴房在後院角落，關起來的人都在裡面：可以聽辯解、觀察、貼符、放出來；已經現形的可以問牠樓裡還有誰，七成是實話。
 - 三更可以提燈巡樓（`js/night.js`）：借用白天的走動和開門，`nightify` 把場景熄燈，投影的那盞燈改當手上的燈籠。燈油時間在 `rules.js`，事件間隔在 `NIGHT`；事件有 calm 睡不著的人、peel 畫皮換臉、take 有人要被換掉。鋪位在 `rooms.js` 的 `SLEEP`。
 - 難度（平靜、尋常、兇險）開局時選，跟著存檔走，數值都在 `js/rules.js`。教學卡第一次遇到時才出現，文字在 `js/tips.js` 的 `T`。
+- 聲音全部由程式合成，沒有音檔。曲子在 `js/audio.js` 的 `THEMES`；每個地點的雨聲、回音、地面在 `js/sound.js` 的 `PL`，住客動作的聲音在 `DOING`，開門、鎖鍊、打更在 `ONE`。
 - 18 件個人託付（`js/quests.js`）：台詞與步驟由 `tools/build_day.cjs` 從原作取出。`SPOT` 是要去的地點，`PROPS` 是留在場景裡的東西，`VIG` 是完成時的演出（誰站哪裡、做什麼動作、鏡頭怎麼走）。葉姑娘的託付是友情版，不放戀愛選項。
 - 誰在哪裡：`js/day.js` 的 `assign`。誰的行李放哪一間：`LODGE` 與 `story.js` 的 `room`。
 - 新增站位或障礙：大堂在 `js/world.js` 的 `STATIONS`、`SOLID`，二樓在 `UPSTATIONS`、`UPSOLID`，其他地方在 `js/rooms.js` 各場景的 `stations`、`solid`。每個人會做什麼：`js/crowd.js` 的 `DO`。

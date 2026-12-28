@@ -3,7 +3,7 @@
 // 若放了 assets/audio/opera.mp3，室內會改播那個檔案（找不到就用合成的）。
 window.SFX = (() => {
   // master＝音效（敲門、驚嚇…）；musicMaster＝背景聲（雨、戲曲、主畫面配樂）
-  let ctx = null, master = null, musicMaster = null, rainGain = null, musicGain = null, musicBus = null, muted = false;
+  let ctx = null, tune = null, mix = null, master = null, musicMaster = null, rainGain = null, musicGain = null, musicBus = null, muted = false;
   const vol = { music: 0.8, sfx: 0.9 };
   try { const v = JSON.parse(localStorage.getItem("louke_volume") || "null"); if (v) Object.assign(vol, v); } catch (e) {}
   let mode = "outdoor", unease = 0, timer = null, nextNote = 0, phrase = [], prevFreq = 0, fileMusic = null;
@@ -13,10 +13,14 @@ window.SFX = (() => {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     master = ctx.createGain();
     master.gain.value = vol.sfx;
-    master.connect(ctx.destination);
+    // 最後過一個壓縮器：好幾個聲音疊在一起也不會爆音
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.knee.value = 12; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.22; comp.connect(ctx.destination); mix = comp;
+    master.connect(comp);
     musicMaster = ctx.createGain();
     musicMaster.gain.value = vol.music;
-    musicMaster.connect(ctx.destination);
+    musicMaster.connect(comp);
+    tune = ctx.createGain(); tune.gain.value = 1; tune.connect(musicMaster);   // 只管曲子，不管雨聲
+    document.addEventListener("visibilitychange", () => { if (document.hidden) ctx.suspend(); else ctx.resume(); });
     startRain();
     startMusicBus();
     startTitleBus();
@@ -115,7 +119,7 @@ window.SFX = (() => {
     const delay = ctx.createDelay(1); delay.delayTime.value = 0.19;
     const fb = ctx.createGain(); fb.gain.value = 0.32;
     musicBus = ctx.createGain(); musicBus.gain.value = 1;
-    musicBus.connect(hp).connect(lp).connect(musicGain).connect(musicMaster);
+    musicBus.connect(hp).connect(lp).connect(musicGain).connect(tune);
     lp.connect(delay).connect(fb).connect(delay); delay.connect(musicGain);
     // 唱片劈啪聲
     const len = ctx.sampleRate * 4, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
@@ -209,7 +213,7 @@ window.SFX = (() => {
     const fb = ctx.createGain(); fb.gain.value = 0.45;
     const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 2600;
     titleBus.connect(titleGain); titleBus.connect(delay).connect(lp).connect(fb).connect(delay); lp.connect(titleGain);
-    titleGain.connect(musicMaster);
+    titleGain.connect(tune);
     // 持續低音：兩個略為走調的 D，再疊一個降 E（小二度，不和諧）
     [[36.7, 0.16], [36.95, 0.16], [73.4, 0.06], [77.8, 0.035]].forEach(([f, v]) => {
       const o = ctx.createOscillator(); o.type = "sine"; o.frequency.value = f;
@@ -286,7 +290,7 @@ window.SFX = (() => {
     return b;
   }
   function startTownBus() {
-    townGain = ctx.createGain(); townGain.gain.value = 0; townGain.connect(musicMaster);
+    townGain = ctx.createGain(); townGain.gain.value = 0; townGain.connect(tune);
     townBus = ctx.createGain();
     const dry = ctx.createGain(); dry.gain.value = 0.85;
     const verb = ctx.createConvolver(); verb.buffer = impulse(3.4, 2.4);
@@ -417,6 +421,18 @@ window.SFX = (() => {
   // ---- 各地點的曲風 ----
   // root：宮音的頻率；home：旋律落在哪一級（0＝宮、明亮；4＝羽、哀傷）；sour：走音的機率
   const THEMES = {
+    // ---- 3D 版：樓裡各處（雨聲由 sound.js 依地點另外處理，所以 rain 都是 0）----
+    inn: {   // 大堂：午後。上午仍是遠處的老戲曲
+      day:  { beat: 0.72, root: 293.66, home: 0, lo: -1, hi: 7, inst: "qin", vol: 0.2, rhy: [1, 1, 2, 1, 0.5, 0.5], rest: [3, 5], pipa: 0.2, verb: 0.4, bassEvery: 4, rain: 0 },
+      dusk: { beat: 0.85, root: 246.94, home: 4, lo: -2, hi: 6, inst: "erhu", vol: 0.12, rhy: [1, 2, 2, 1, 3], rest: [4, 7], pipa: 0.25, drone: [61.7, 0.025], verb: 0.5, rain: 0 }
+    },
+    stove: { day: { beat: 0.52, root: 329.63, home: 0, lo: 0, hi: 8, inst: "qin", vol: 0.15, rhy: [1, 0.5, 0.5, 1, 2], rest: [3, 6], pipa: 0.4, verb: 0.25, rain: 0 } },
+    court: { day: { beat: 1.0, root: 220, home: 4, lo: 0, hi: 7, inst: "dizi", vol: 0.085, rhy: [2, 1, 3, 2], rest: [5, 9], drone: [55, 0.025], wind: 0.05, verb: 0.6, crows: [22, 40], rain: 0 } },
+    shed:  { day: { beat: 1.4, root: 174.61, home: 4, lo: -2, hi: 2, inst: "harm", vol: 0.05, rhy: [3, 4], rest: [9, 15], drone: [103.8, 0.04], verb: 0.7, sour: 0.35, rain: 0 } },
+    gate:  { day: { beat: 1.15, root: 196, home: 4, lo: -2, hi: 5, inst: "harm", vol: 0.10, rhy: [2, 3, 3], rest: [5, 9], drone: [98, 0.035], wind: 0.05, verb: 0.65, sour: 0.1, bells: [24, 40], bellF: 196, rain: 0 } },
+    patrol: { day: { beat: 1.5, root: 164.81, home: 4, lo: -3, hi: 4, inst: "harm", vol: 0.055, rhy: [3, 4], rest: [8, 14], drone: [92.4, 0.045], wind: 0.05, verb: 0.8, sour: 0.45, whisper: [18, 34], rain: 0 } },
+    elegy: { day: { beat: 1.0, root: 220, home: 4, lo: -2, hi: 5, inst: "erhu", vol: 0.15, rhy: [2, 1, 3, 2], rest: [2, 4], drone: [55, 0.03], verb: 0.6, rain: 0 } },
+    vow:   { day: { beat: 0.8, root: 293.66, home: 0, lo: -1, hi: 7, inst: "qin", vol: 0.22, rhy: [1, 2, 1, 2, 3], rest: [2, 3], pipa: 0.35, verb: 0.55, bells: [14, 22], bellF: 587.33, rain: 0 } },
     map: {
       day:  { beat: 0.62, root: 293.66, home: 0, lo: -1, hi: 7, inst: "qin", vol: 0.3, rhy: [1, 1, 1, 2, 0.5, 0.5], rest: [2, 4], drone: [73.4, 0.035], wind: 0.025, verb: 0.35, bassEvery: 4 },
       dusk: { beat: 0.86, root: 246.94, home: 4, lo: -2, hi: 5, inst: "qin", vol: 0.26, rhy: [1, 2, 2, 1, 3], rest: [3, 6], drone: [61.7, 0.06], wind: 0.06, verb: 0.55, sour: 0.12, bassEvery: 4 }
@@ -529,6 +545,7 @@ window.SFX = (() => {
     events(T, now);
   }
   function townFile(key, place) {
+    return null;   // 3D 版只用合成的，不去找音檔
     // 先找 town_<地點>_<day|dusk>.mp3，再找 town_<地點>.mp3
     const tryLoad = name => {
       if (townFiles[name] !== undefined) return townFiles[name];
@@ -600,7 +617,7 @@ window.SFX = (() => {
     if (!ctx) return;
     const t = ctx.currentTime;
     const town = m.startsWith("town:");
-    const rain = /^town:(love|endSafe|endGive)/.test(m) ? 0 : m === "outdoor" ? 0.07 : town ? 0.03 : m === "title" ? 0.025 : m === "quiet" ? 0.012 : 0;
+    const rain = /^town:(love|endSafe|endGive)/.test(m) ? 0 : m === "outdoor" ? 0.07 : town ? (THEMES[m.split(":")[1]]?.[m.split(":")[2]]?.rain ?? 0.03) : m === "title" ? 0.025 : m === "quiet" ? 0.012 : 0;
     rainGain.gain.setTargetAtTime(dreadOn ? rain * 0.5 : rain, t, 0.5);
     setTown(m);
     titleGain.gain.setTargetAtTime(m === "title" ? 0.9 : 0, t, m === "title" ? 1.2 : 0.4);
@@ -609,7 +626,7 @@ window.SFX = (() => {
       if (!titleTimer) titleTimer = setInterval(scheduleTitle, 300);
       scheduleTitle();
     }
-    const level = 0.55 * (1 - unease * 0.8);           // 畫皮越多，曲聲越小
+    const level = 0.40 * (1 - unease * 0.8);           // 畫皮越多，曲聲越小
     musicGain.gain.setTargetAtTime(m === "indoor" && !fileMusic && !dreadOn ? level : 0, t, dreadOn ? 0.4 : 0.8);
     if (fileMusic) {
       fileMusic.volume = m === "indoor" && !dreadOn ? 0.35 * vol.music * (1 - unease * 0.8) : 0;
@@ -800,6 +817,8 @@ window.SFX = (() => {
       o.connect(g).connect(master); o.start(t); o.stop(t + 0.45);
       thump(t, 60, 1.3);
     },
+    // 給 sound.js 用：同一個聲音環境、音量開關
+    graph() { return ctx && { ctx, fx: master, bed: musicMaster, tune, mix, noise: noiseBuffer, impulse }; },
     // 夜裡遠處的動靜：kind 種類、pan 左右（-1～1）、v 遠近（0～1）
     far(kind, pan = 0, v = .5) {
       if (!ctx) return; const t = ctx.currentTime + .02, P = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain(), out = ctx.createGain(), lp = ctx.createBiquadFilter(); if (P.pan) P.pan.value = Math.max(-1, Math.min(1, pan)); lp.type = 'lowpass'; lp.frequency.value = 500 + 5200 * v * v; out.gain.value = .25 + v; lp.connect(out).connect(P).connect(master);
