@@ -6,7 +6,6 @@ import { note, isIn, here, fakesIn } from './day.js';
 import { TEMPLE, YAMEN, TERR } from './civic.js';
 import { wraith } from './grave.js';
 import { HILL, ground, coffin } from './hill.js';
-import { SIDE } from './town.js';
 import SND from './sound.js';
 
 const T = D.town, rnd = Math.random, one = a => a[rnd() * a.length | 0], V = (x, y, z) => new THREE.Vector3(x, y, z), sleep = ms => new Promise(r => setTimeout(r, ms)), plain = t => t.replace(/（心神[^）]*）/g, '').trimEnd(), HP = Math.PI / 2;
@@ -31,11 +30,12 @@ export function makeCivic(E) {
 
   // ---------- 可以互動的地方 ----------
   function spots() {
-    const o = [], w = E.whereN(), t = st(), add = (id, n, v, x, y, z, ax, az, act, r = .5) => { const a = zn(w === 'ferry' ? 'market' : w), p = a.w(x, z); o.push({ id, n, v, pos: V(p.x, y, p.z), r, at: a.w(ax, az), lv: 'dn', act }); };
+    const o = [], w = E.whereN(), t = st(), add = (id, n, v, x, y, z, ax, az, act, r = .5) => { const a = zn(w), p = a.w(x, z); o.push({ id, n, v, pos: V(p.x, y, p.z), r, at: a.w(ax, az), lv: 'dn', act }); };
     if (w === 'temple') { if (folk.temple) add('wen', '老溫', '說話', TEMPLE.wen[0], 1.75, TEMPLE.wen[1], -1.15, 11.55, wen, .55); add('pot', '香爐', t.inc ? '（今天上過香了）' : `上香（1 行動、${T.incensePrice} 文）`, TEMPLE.pot[0], 1.15, TEMPLE.pot[1], .1, 4.75, incense, .6); if (g().half) add('back', '神像後面', t.trial ? '（今天聽過了）' : '躲起來聽夜審（1 行動）', TEMPLE.back[0], 1.75, TEMPLE.back[1], 2.72, 13.35, trial, .55); }
+    else if (w === 'yamen' && E.X.st.hall.local('yamen', E.F.x, E.F.z)[1] < .3) { const k = E.truth.canOffice?.(); if (k) add('office', '衙門側門', '推門進去（2 行動）', 1.52, 1.2, .02, 1.52, -.95, office, .42); else if (g().half) add('peek', '衙門側門', t.peek ? '（門關緊了）' : '湊近門縫看看', 1.52, 1.2, .02, 1.52, -.95, peek, .42); }
     else if (w === 'yamen') { if (folk.yamen) add('zou', '鄒主簿', '說話', YAMEN.zou[0], 1.15, YAMEN.zou[1], 2.6, 4.2, zou, .55); }
     else if (w === 'grave') { const tr = E.truth.state, y = ground(0, 14); if (folk.grave) add('meng', '孟婆子', '說話', HILL.meng[0], 1.05, HILL.meng[1], -1.55, 7.05, meng, .55); if (tr.grave && !tr.tag) add('tag', '樹根底下', '挖腰牌（1 行動）', HILL.root[0], y + .15, HILL.root[1], -.75, 12.35, tag, .5); if (tr.grave) add('tomb', '梁長生的墳', '看看', HILL.tomb[0], y + .5, HILL.tomb[1], .5, 12.2, tomb, .42); if (g().half) add('bare', '沒有名字的墳', t.bare ? '（挖過了）' : '趁天色暗挖開（1 行動）', HILL.bare[0], ground(0, HILL.bare[1]) + .4, HILL.bare[1], 2.75, 10.55, bare, .55); }
-    else if (w === 'market') { const z = SIDE.yamen - 1.52, k = E.truth.canOffice?.(); if (k) add('office', '衙門側門', '推門進去（2 行動）', 6.95, 1.2, z, 6.15, z, office, .42); else if (g().half) add('peek', '衙門側門', t.peek ? '（門關緊了）' : '湊近門縫看看', 6.95, 1.2, z, 6.15, z, peek, .42); } return o;
+    return o;
   }
 
   // ---------- 老溫 ----------
@@ -125,7 +125,7 @@ export function makeCivic(E) {
   let clerk = null; const sit = sc => { clerk ||= wraith(X.mats()); clerk.position.copy(vec('yamen', 0, .02, 11.52)); clerk.rotation.y = Math.PI + zn('yamen').ang; sc.add(clerk); return clerk; }, LAMP = [.62, 1.72, 10.62];
   async function peek() {
     const t = st(); if (t.peek) { toast('門縫裡一片漆黑。'); return; } t.peek = 1; const i = rnd() * T.peek.length | 0; await dark('yamen', [[.35, 1.35, 2.4], [0, 1.15, 10.8], 34], async ({ lamp, sc }) => {
-      slit.style.opacity = 1; const w = sit(sc); lamp(4.5, ...LAMP); look('yamen', [.18, 1.42, 4.4], [0, 1.18, 10.8], 30, { k: .35, par: .5 }); let n = 0; const iv = setInterval(() => { if (++n < 9) SND.one('stamp', null, 0, 0, .4); }, 850); await sleep(1400); await say('', T.peek[i], true); clearInterval(iv); if (i === 2) { lamp(0); SFX.jolt(); await sleep(600); } slit.style.opacity = 0; w.removeFromParent(); }, 'town:yamen:dusk'); return end('market', 7, 1.3, SIDE.yamen - 1.5);
+      slit.style.opacity = 1; const w = sit(sc); lamp(4.5, ...LAMP); look('yamen', [.18, 1.42, 4.4], [0, 1.18, 10.8], 30, { k: .35, par: .5 }); let n = 0; const iv = setInterval(() => { if (++n < 9) SND.one('stamp', null, 0, 0, .4); }, 850); await sleep(1400); await say('', T.peek[i], true); clearInterval(iv); if (i === 2) { lamp(0); SFX.jolt(); await sleep(600); } slit.style.opacity = 0; w.removeFromParent(); }, 'town:yamen:dusk'); return end('yamen', 1.52, 1.3, .02);
   }
   // 案上攤開的帳冊和一疊告示
   let papers = null; const desk = sc => { if (!papers) { const M = X.mats(), q = papers = new THREE.Group(), m = (g, mt, x, y, z, ry = 0, rz = 0) => { const o = new THREE.Mesh(g, mt); o.position.set(x, y, z); o.rotation.set(0, ry, rz); o.castShadow = o.receiveShadow = true; q.add(o); return o; }, pg = new THREE.BoxGeometry(.17, .008, .25), page = M._page ||= new THREE.MeshStandardMaterial({ color: 0xd8c9a2, roughness: .9 }), ink = M._inkp ||= new THREE.MeshStandardMaterial({ color: 0x14110e, roughness: .9 }); m(new THREE.BoxGeometry(.37, .012, .27), M.indigo, 0, .006, 0); for (const s of [-1, 1]) { m(pg, page, s * .086, .018, 0, 0, s * .05); for (let i = 0; i < 6; i++) { const n = 3 + (i * 7 + s) % 4; for (let k = 0; k < n; k++) m(new THREE.BoxGeometry(.008, .001, .014 + .006 * ((k * 5 + i) % 3)), ink, s * .086 - .062 + i * .025, .0245 + s * (i - 2.5) * .00125 * s, -.095 + k * .032); } } for (let i = 0; i < 9; i++) m(new THREE.BoxGeometry(.25, .003, .34), page, -.46, .003 + i * .0035, .0, .10 * Math.sin(i * 2.3)); for (let i = 0; i < 5; i++) for (let k = 0; k < 7 - i % 2; k++) m(new THREE.BoxGeometry(.012, .001, .020), ink, -.46 - .08 + i * .036, .0345, -.12 + k * .036, .10 * Math.sin(8 * 2.3)); m(new THREE.BoxGeometry(.05, .001, .05), M.waxr, -.41, .0350, .12, .2); } papers.position.copy(vec('yamen', .18, 1.385, 10.53)); papers.rotation.y = Math.PI + zn('yamen').ang + .12; sc.add(papers); return papers; };
@@ -133,7 +133,7 @@ export function makeCivic(E) {
   async function office() {
     if (g().ap < 2) { toast('今天沒有力氣做這件事了。'); return; } E.spend(2); const Y = E.truth.T.yamen; await dark('yamen', [[.2, 1.5, 1.15], [0, 1.2, 9], 48], async ({ lamp, hand, sc }) => {
       SND.one('gate', null, 0, 0, .6); const w = sit(sc); lamp(4.5, ...LAMP); hand(9, .3, 1.3, 1.2, 0, .6, 8); look('yamen', [.15, 1.52, 3.6], [0, 1.2, 10.5], 44, { k: .45, par: .6 }); await say('', Y[0][1], true); look('yamen', [.10, 1.62, 7.1], [0, 1.30, 11.2], 40, { k: .6, par: .5 }); hand(9, .3, 1.4, 5.4, 0, .8, 11); await say('', Y[1][1], true); SFX.sting(); look('yamen', [.05, 1.78, 8.9], [0, 1.55, 11.5], 30, { k: 1.2, par: .4 }); await sleep(500); await say('', Y[2][1], true); await say(Y[3][0], Y[3][1], true);
-      lamp(0); hand(0); SFX.jolt(); SND.one('incense'); await sleep(1100); w.removeFromParent(); const o = desk(sc); lamp(4.2, .55, 1.95, 10.2); hand(8, .1, 1.9, 9.1, .2, 1.3, 10.8); look('yamen', [.30, 2.12, 9.92], [.38, 1.12, 10.72], 44, { cut: 1, par: .4 }); SND.one('paper'); await say('', Y[4][1], true); await say('', E.truth.T.sawAfter, true); E.truth.state.saw = 1; o.removeFromParent(); }, 'town:yamen:dusk'); return end('market', 7, 1.3, SIDE.yamen - 1.5);
+      lamp(0); hand(0); SFX.jolt(); SND.one('incense'); await sleep(1100); w.removeFromParent(); const o = desk(sc); lamp(4.2, .55, 1.95, 10.2); hand(8, .1, 1.9, 9.1, .2, 1.3, 10.8); look('yamen', [.30, 2.12, 9.92], [.38, 1.12, 10.72], 44, { cut: 1, par: .4 }); SND.one('paper'); await say('', Y[4][1], true); await say('', E.truth.T.sawAfter, true); E.truth.state.saw = 1; o.removeFromParent(); }, 'town:yamen:dusk'); return end('yamen', 1.52, 1.3, .02);
   }
   return { stage, clear, tick, spots, folk, bare, visit, office, trial, peek, lot, incense, dark };
 }
