@@ -30,9 +30,12 @@ export const ACTORS = {
   zou: { pace: 0.406, eye: 0.0620, bow: '拱手', skin: 0.56, rim: 0.5, lit: [.46, .50, .54], tint: [.88, .96, 1.06] },
   meng: { pace: 0.313, eye: 0.13, bow: '拱手', skin: 0.54, rim: 0.4, lit: [.46, .50, .52], tint: [.86, .94, 1.0] },
   heizi: { pace: 0.526, eye: 0.884, skin: 0.56, rim: 0.5, lit: [.60, .62, .62], tint: [.92, .97, 1.0] },
+  pm: { pace: 0.534, eye: 0.06, bow: '拱手', skin: 0.56, rim: 0.5, lit: [.42, .48, .5], tint: [.84, .95, 1.06] },
+  pf: { pace: 0.404, eye: 0.09, bow: '欠身', skin: 0.52, rim: 0.3, lit: [.42, .48, .5], tint: [.84, .95, 1.06] },
+  py: { pace: 0.424, eye: 0.11, bow: '欠身', skin: 0.52, rim: 0.3, lit: [.42, .48, .5], tint: [.84, .95, 1.06] },
   gu: { pace: 0.429, eye: 0.1329, bow: '拱手', skin: 0.56, rim: 0.5, lit: [.42, .48, .5], tint: [.84, .95, 1.06] }
 };
-const LABEL = { 'wen:shake': '搖籤筒', dig: '掘土', 'meng:lamp': '提燈', startle: '一驚', pray: '合掌念禱', leaf: '翻戶籍', 'heizi:pet': '被摸頭', sniff: '嗅聞', bark: '狂吠', lie: '趴著睡', hawk: '挑擔叫賣', shake: '搖撥浪鼓', offer: '請人看貨', fish: '坐著垂釣', pet: '摸魚鷹', idle: '站立', walk: '走路', run: '跑步', wave: '揮手', carry: '端茶', sweep: '掃地', sit: '坐下', fight: '出拳踢腿', jump: '跳躍', hold: '抱琵琶', play: '彈琵琶', dance: '起舞', cry: '拭淚', guard: '持劍戒備', slash: '揮劍', kick: '飛踢', cross: '抱胸', show: '捧繡繃', sew: '刺繡', grope: '摸索前行', listen: '側耳聽', carry2: '提刀拎蒜', chop: '剁菜', scold: '叉腰罵人', laugh: '捧腹大笑', read: '讀信', worry: '焦急張望', beg: '合掌懇求', write: '寫字', show2: '舉紙', sign: '比手語', fear: '害怕退縮',
+const LABEL = { 'wen:shake': '搖籤筒', dig: '掘土', 'meng:lamp': '提燈', startle: '一驚', pray: '合掌念禱', leaf: '翻戶籍', 'heizi:pet': '被摸頭', cold: '怕冷發抖', 'pm:cold': '搓手呵氣', sniff: '嗅聞', bark: '狂吠', lie: '趴著睡', hawk: '挑擔叫賣', shake: '搖撥浪鼓', offer: '請人看貨', fish: '坐著垂釣', pet: '摸魚鷹', idle: '站立', walk: '走路', run: '跑步', wave: '揮手', carry: '端茶', sweep: '掃地', sit: '坐下', fight: '出拳踢腿', jump: '跳躍', hold: '抱琵琶', play: '彈琵琶', dance: '起舞', cry: '拭淚', guard: '持劍戒備', slash: '揮劍', kick: '飛踢', cross: '抱胸', show: '捧繡繃', sew: '刺繡', grope: '摸索前行', listen: '側耳聽', carry2: '提刀拎蒜', chop: '剁菜', scold: '叉腰罵人', laugh: '捧腹大笑', read: '讀信', worry: '焦急張望', beg: '合掌懇求', write: '寫字', show2: '舉紙', sign: '比手語', fear: '害怕退縮',
   haul: '挑炭擔', palms: '看掌中炭灰', sweat: '抹汗', tip: '扶笠致意', warm: '蹲著烤火', fan: '展扇', tell: '拍醒木說書', stroke: '捋鬚沉吟', laugh2: '呵呵笑', lull: '哄孩子', look: '看顧孩子', shield: '護住孩子', cry2: '低頭落淚', pain: '撫胸嘆息', pulse: '把脈', grind: '搗藥', give: '遞藥包',
   rest: '按刀而立', draw: '拔刀', slash2: '劈刀', point: '指人喝問', whisk: '執拂塵', flick: '甩拂塵', seal: '結印', talis: '持符念咒', lamp: '提燈', lwalk: '提燈夜行', peer: '湊燈細看', thread: '穿針', hold2: '捧碗', beg3: '舉碗討食', eat: '喝碗底', whistle: '吹木鳥哨', hop: '蹦蹦跳跳', fly: '張臂學飛', squat: '蹲看螞蟻',
   sack: '扛鹽袋', swalk: '扛鹽走路', count: '撥算盤', rub: '搓手陪笑', wipe: '擦臉', fear2: '抱頭發抖', beg2: '跪地求饒', look2: '驚慌張望', sneak: '躡手躡腳', carve: '雕木獅', scarve: '坐著雕刻', view: '舉遠端詳', blow: '吹木屑', back: '捶背' };
@@ -52,14 +55,17 @@ export function loadActor(id, cap = 0) {
   return cache[k] ??= build(id, cap).then(a => done[k] = a).catch(e => { delete cache[k]; throw e; });
 }
 // 遠近精細度：近看用全部的面，超過 LOD.near 公尺用中等，影子和地面倒影用最少的面
+// 過路客共用模型：ACTORS[id].src 是檔名
+export const srcOf = id => ACTORS[id]?.src || id;
 export const LOD = { near: 3.2, cam: null };
 const wp = new THREE.Vector3(), QA = new THREE.Quaternion(), QB = new THREE.Quaternion(), QC = new THREE.Quaternion(), EE = new THREE.Euler();
 // 走路用的替代動作（端著盤子、扛著鹽、提著燈……）與它的步速
 export const GAIT = { afu: { carry: .62 }, he: { swalk: .39 }, qian: { lwalk: .29 }, zhou: { haul: .47 }, heizi: { run: 1.9 } };
 async function build(id, cap) {
-  const lodp = readLods(id).catch(() => null), g = await new GLTFLoader().register(texPlugin(cap)).parseAsync(await loadModel(id), ''), group = new THREE.Group(), body = g.scene, mats = [], meshes = [], U = {}, FU = uniforms(), fit = FIT[id]; FU.uS.value.set(fit[0], fit[1], fit[2], fit[3]); FU.uGe.value.set(fit[4], fit[5]); let tris = 0;
-  group.add(body); for (const k of ['uFake', 'uWire', 'uFoot', 'uSelf']) U[k] = { value: 0 };
-  body.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = cap === 0; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .8, 0), 1.7); tris += o.geometry.index.count / 3; meshes.push(o); mats.push(o.material); o.material.emissiveMap = o.material.map; key(o.material, o.material.name === 'skin' ? ACTORS[id].skin : 1, o.material.name === 'skin' ? ACTORS[id].rim : 1, FU, id); if (o.material.name === 'skin') o.material.color.setRGB(.7, .55, .42); else o.material.color.setRGB(...ACTORS[id].lit); } });
+  const src = srcOf(id);
+  const lodp = readLods(src).catch(() => null), g = await new GLTFLoader().register(texPlugin(cap)).parseAsync(await loadModel(src), ''), group = new THREE.Group(), body = g.scene, mats = [], meshes = [], U = {}, FU = uniforms(), fit = FIT[src]; FU.uS.value.set(fit[0], fit[1], fit[2], fit[3]); FU.uGe.value.set(fit[4], fit[5]); let tris = 0;
+  group.add(body); if (ACTORS[id].h) body.scale.setScalar(ACTORS[id].h); for (const k of ['uFake', 'uWire', 'uFoot', 'uSelf']) U[k] = { value: 0 };
+  body.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = cap === 0; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .8, 0), 1.7); tris += o.geometry.index.count / 3; meshes.push(o); mats.push(o.material); o.material.emissiveMap = o.material.map; key(o.material, o.material.name === 'skin' ? ACTORS[id].skin : 1, o.material.name === 'skin' ? ACTORS[id].rim : 1, FU, src); if (o.material.name === 'skin') o.material.color.setRGB(.7, .55, .42); else o.material.color.setRGB(...ACTORS[id].lit); } });
   const lodx = await lodp; for (const m of meshes) {
     const lod = addLods(m.geometry, lodx, meshes.indexOf(m)), use = (g, i) => { g.drawRange.start = lod[i][0]; g.drawRange.count = lod[i][1]; }; await new Promise(r => setTimeout(r));
     m.userData.full = lod[0][1]; m.onBeforeRender = (r, sc, c, g) => use(g, a.solid ? 0 : c !== LOD.cam && LOD.cam ? 2 : wp.setFromMatrixPosition(m.matrixWorld).distanceTo(c.position) > LOD.near ? 1 : 0); m.onBeforeShadow = (r, o, c, sc, g) => use(g, a.solid ? 0 : 2);
@@ -72,17 +78,17 @@ async function build(id, cap) {
   const lids = ['lidL', 'lidR'].map(B).filter(Boolean).map(b => [b, b.position.clone()]); let shutK = 0; const shutZ = lids.map(([b, p]) => { const t = g.animations.find(c => c.name === 'idle')?.tracks.find(t => t.name === b.name + '.position'); let z = p.z; if (t) for (let i = 2; i < t.values.length; i += 3) z = Math.max(z, t.values[i]); return z; });
   const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(); let turned = false; const turn = (b, up, y, p) => { QB.setFromEuler(EE.set(p, y, 0, 'YXZ')); QC.copy(up).invert(); b.quaternion.premultiply(up).premultiply(QB).premultiply(QC); };
   const a = {
-    group, U, tris, moves: g.animations.map(c => [c.name, c.name === 'bow' ? ACTORS[id].bow : LABEL[id + ':' + c.name] ?? LABEL[c.name] ?? c.name]).filter(m => m[0] !== 'dead'), actor: true, id, solid: cap === 0, look: null, lookMax: 1.05, ly: 0, lp: 0, low: { len: .6 }, full: true, scale: .95, wk: 1, meta: { w: 1, h: 1.6, eyes: [[.5, ACTORS[id].eye]] }, bones,
+    group, U, tris, moves: g.animations.map(c => [c.name, c.name === 'bow' ? ACTORS[id].bow : LABEL[src + ':' + c.name] ?? LABEL[c.name] ?? c.name]).filter(m => m[0] !== 'dead'), actor: true, id, solid: cap === 0, look: null, lookMax: 1.05, ly: 0, lp: 0, low: { len: .6 }, full: true, scale: .95, wk: 1, meta: { w: 1, h: 1.6, eyes: [[.5, ACTORS[id].eye]] }, bones,
     skinLight: ACTORS[id].skin, fullCount: m => m.userData.full, addClip(c) { acts[c.name] = mix.clipAction(c); if (c.once) { acts[c.name].setLoop(THREE.LoopOnce); acts[c.name].clampWhenFinished = true; } },
     // 燈火照眼睛：k 強度、rgb 顏色、mode 0 泛赤／1 豎瞳／2 全白。亮著的時候不眨眼
     eyes(k, rgb, mode) { if (rgb) FU.uGl.value.set(...rgb, k); else FU.uGl.value.w = k; if (mode !== undefined) FU.uGm.value = mode; },
     // 閉著眼睡覺：1 閉上、0 照常眨眼、-1 一直睜著
     shut(k) { shutK = k; },
     // 畫皮的臉和動作：第一次用到才下載
-    async fake() { if (a.fk) return a.fk; const D = await loadFake(id), sk = meshes.find(m => m.material.name === 'skin'); return a.fk ??= attach(a, D, { body, skin: sk, U: FU, skel: sk.skeleton, bone: n => body.getObjectByName(n) }); }, fk: null,
+    async fake() { if (a.fk) return a.fk; const D = await loadFake(src), sk = meshes.find(m => m.material.name === 'skin'); return a.fk ??= attach(a, D, { body, skin: sk, U: FU, skel: sk.skeleton, bone: n => body.getObjectByName(n) }); }, fk: null,
     play(n, fade = .28) { if (now === n || !acts[n]) return; const next = acts[n].reset(); next.timeScale = 1; next.play(); if (now) next.crossFadeFrom(acts[now], fade, false); now = n; },
     get move() { return now; }, get walk() { return walk; }, set walk(s) { walk = s; a.play(s ? 'walk' : 'idle'); if (s) acts.walk.timeScale = s / ACTORS[id].pace; },
-    gait(n, s) { walk = s; a.play(n); acts[n].timeScale = s / (GAIT[id]?.[n] ?? ACTORS[id].pace); },
+    gait(n, s) { walk = s; a.play(n); acts[n].timeScale = s / (GAIT[src]?.[n] ?? ACTORS[id].pace); },
     seated: n => { const c = g.animations.find(c => c.name === n), t = c?.tracks.find(t => t.name === 'stool.scale'); return !!t && t.values[0] > .5; },
     len: n => acts[n]?.getClip().duration ?? 0,
     shadow(on) { for (const m of meshes) m.castShadow = on; },

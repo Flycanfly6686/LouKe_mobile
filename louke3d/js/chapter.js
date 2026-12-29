@@ -21,7 +21,7 @@ const RING = [[-.45, .15, .1], [.5, .1, -.1], [-1.4, .5, .45], [1.4, .45, -.5], 
 const PAIR = { ze: ['hall', 'rub', 'idle'], dq2: ['kitchen', 'pain', 'point'], hs2: ['hall', 'cross', 'idle'], ss2: ['up', 'cry', 'idle'], ch2: ['hall', 'fear2', 'idle'], ly2: ['hall', 'idle', 'idle'] };
 
 export function makeStory(E, quest) {
-  const { X } = E, { $, st, say, acts, view, SFX, fade, sleep, P, panel, narrate, esc } = X, nm = p => P[p.id].name, g = () => E.G, ppl = id => g().ppl[id], guest = p => P[p.id].kind === 'guest', mute = p => p.id === 'yagu', fillP = (t, x = {}) => { const o = g().plot; return t.replace(/\{r\}/g, ROOM[o?.room] || '').replace(/\{n\}/g, x.n ?? '').replace(/\{b\}/g, x.b ?? ''); };
+  const { X } = E, { $, st, say, acts, view, SFX, fade, sleep, P, panel, narrate, esc } = X, nm = p => P[p.id].name, g = () => E.G, ppl = id => g().ppl[id], guest = p => P[p.id].kind === 'guest' && !P[p.id].pass, mute = p => p.id === 'yagu', fillP = (t, x = {}) => { const o = g().plot; return t.replace(/\{r\}/g, ROOM[o?.room] || '').replace(/\{n\}/g, x.n ?? '').replace(/\{b\}/g, x.b ?? ''); };
   const sub = (t, m) => t.replace(/\{(\w+)\}/g, (a, k) => m[k] ?? a), list = l => l.map(nm).join('、');
 
   // ---------- 新的一局 ----------
@@ -41,11 +41,11 @@ export function makeStory(E, quest) {
     const n = G.day, back = Object.values(G.ppl).filter(p => p.back <= n && ['refused', 'expelled', 'left'].includes(p.st)), come = back.slice(0, Math.max(0, 4 - G.order[n].length)); for (const p of back) if (!come.includes(p)) p.back = n + 1 < LAST ? n + 1 : null;
     const l = [...G.order[n].map(id => ({ id })), ...come.map(p => ({ id: p.id, ret: p.how || 'left', fake: p.backFake }))];
     if (n === LAST - 1) { const d = Object.values(G.ppl).filter(p => guest(p) && !l.some(o => o.id === p.id) && (p.st === 'dead' || p.died)); if (d.length) { const p = one(d); if (p.fake === false) p.was = p.st === 'dead' ? '死了' : '死在門外'; l.push({ id: p.id, ret: 'ghost', fake: true }); } }
-    return E.shuffle(l);
+    if (n < LAST) l.push(...E.pass.tonight(G, l.length, E.person)); return E.shuffle(l);
   }
   // 今夜哪些人是畫皮、露哪一端破綻
   function roll(G, l) {
-    const n = G.day, R = rule(G), out = []; for (const o of l) { const f = o.ret ? !!o.fake : o.id === G.master || rnd() < R.rate; if (f) out.push(o.id); } if (!n && !out.length) out.push(one(l).id);
+    const n = G.day, R = rule(G), out = []; for (const o of l) { const f = o.ret ? !!o.fake : o.id === G.master || rnd() < R.rate * (P[o.id].pass ? 1.1 : 1); if (f) out.push(o.id); } if (!n && !out.length) out.push(one(l).id);
     const k = E.shuffle(['eye', 'hand', 'doc']); return id => { if (!out.includes(id)) return undefined; if (rnd() < (id === G.master ? .7 : R.sly)) return null; let i = k.findIndex(t => !(t === 'eye' && P[id].blind) && !(t === 'doc' && G.tells.doc.id === 'date' && n >= (BADDATE[id] ?? 99))); return i < 0 ? null : k.splice(i, 1)[0]; };
   }
   const knock = p => p.ret === 'ghost' ? (mute(p) ? T.mute.ghostSpeak + '\n' : '') + one(T.masterKnock.lines) : p.ret && T.returns.special[p.id] && p.how === 'left' ? E.cond(T.returns.special[p.id].replace(/^叩、叩。\n/, '')) : p.ret ? one(T.returns.knock[p.ret === 'refused' ? 'refused' : 'left']).replace(/\{n\}/g, nm(p)) : P[p.id].knock;
@@ -75,7 +75,7 @@ export function makeStory(E, quest) {
     return pg;
   }
   const remember = () => { const G = g(); return G.mem < T.past.length ? `${T.pastTitle}\n\n${T.past[G.mem++]}` : ''; };
-  const outside = p => p.died || p.fake && !p.back ? null : one(T.returns.neutral).replace(/\{n\}/g, nm(p));   // 還會回來的人，不能先說死了
+  const outside = p => P[p.id].pass || p.died || p.fake && !p.back ? null : one(T.returns.neutral).replace(/\{n\}/g, nm(p));   // 還會回來的人，不能先說死了
   function bills(G) { // 伙食、稅
     const pg = [], R = rule(G), n = G.day, k = here(G).length + 1, c0 = Math.round(k * R.food * (n >= G.big.famine ? 2 : 1)), rc = Math.min(G.rice || 0, c0), c = c0 - rc; G.rice = (G.rice || 0) - rc; if (n === G.big.famine) pg.push(T.famine); if (G.coins >= c) { G.coins -= c; pg.push(`伙食：樓裡連你 ${k} 個人，花了 ${c} 文${rc ? `（余老篙的米抵了 ${rc} 文）` : ''}${n > G.big.famine ? '（糧價翻了一倍）' : ''}。\n你手上還有 ${G.coins} 文。`); } else { G.coins = 0; for (const p of here(G)) p.aff = E.clampA(p.aff - 1); pg.push('錢不夠買米。今天每個人只分到一碗稀湯。\n大家看你的眼神，有點不一樣了。'); }
     const t = tax(G, n); if (t && G.paidTax < n) { if (G.coins < t) { G.over = 'seized'; pg.push(`縣衙的差役來收稅了：${t} 文。\n你把抽屜倒過來，只數出 ${G.coins} 文。`); return pg; } G.paidTax = n; G.coins -= t; pg.push(`縣衙的差役來收稅，拿走了 ${t} 文。\n你手上還有 ${G.coins} 文。`); } const w = tax(G, n + 1); if (w) pg.push(T.taxWarn.text.replace('{c}', w) + (G.coins < w ? '\n' + T.taxWarn.short.replace('{h}', G.coins).replace('{d}', w - G.coins) : '')); return pg;

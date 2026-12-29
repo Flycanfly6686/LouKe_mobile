@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { ACTORS, GAIT } from './actor.js';
 
 // 每個人在不同站位會做的事（第一個最常做）；go 是偶爾改用的走法
-const DO = {
+export const DO = {
   zhou: { fire: ['warm', 'palms'], stand: ['tip', 'sweat', 'idle'], pref: ['fire', 'seat', 'stand'], go: 'haul' }, liu: { story: ['tell', 'fan', 'stroke', 'laugh2'], stand: ['fan', 'stroke'], pref: ['story', 'seat', 'stand'] },
   mother: { stand: ['lull', 'look', 'cry2'], fire: ['lull', 'look'], pref: ['fire', 'seat', 'stand'] }, su: { seat: ['play', 'sit'], stand: ['hold', 'cry', 'idle'], pref: ['seat', 'stand'] },
   doctor: { seat: ['grind', 'sit', 'pulse'], stand: ['give', 'pain', 'idle'], pref: ['seat', 'stand'] }, shen: { stand: ['cross', 'idle'], pref: ['stand', 'seat'] }, han: { stand: ['rest', 'cross', 'idle'], pref: ['stand', 'seat'] },

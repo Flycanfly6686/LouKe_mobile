@@ -117,7 +117,7 @@ export const SLEEP = {
   room1: [{ x: 2.45, z: -1.35, y: .60, f: 1, bed: 1 }, { x: 2.45, z: .75, y: .60, f: 1, bed: 1 }, { x: -.35, z: .35, y: .04 }, { x: .62, z: .35, y: .04 }],
   room2: [{ x: 1.78, z: -1.15, y: .60, bed: 1 }, { x: 2.52, z: -1.15, y: .60, bed: 1 }, { x: -1.15, z: .45, y: .04 }, { x: -.25, z: .45, y: .04 }, { x: .65, z: .45, y: .04 }],
   room3: [{ x: -1.25, z: .5, y: .04 }, { x: -.30, z: .5, y: .04 }, { x: .62, z: .5, y: .04 }, { x: .45, z: -1.35, y: .04 }],
-  kitchen: [{ x: 2.98, z: 2.2, y: .10, f: 1, bed: 1 }, { x: 3.62, z: 2.2, y: .10, f: 1, bed: 1 }]
+  kitchen: [{ x: 2.98, z: 2.2, y: .10, f: 1, bed: 1 }, { x: 3.62, z: 2.2, y: .10, f: 1, bed: 1 }, { x: 1.72, z: -.55, y: .04 }, { x: -1.95, z: 1.30, y: .04 }, { x: -1.20, z: 1.30, y: .04 }]   // 後三個是過路客打的地鋪
 };
 const cover = (w, l, h, flat) => { const g = new THREE.PlaneGeometry(w, l, 18, 26).rotateX(-Math.PI / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i) / w * 2, z = p.getZ(i) / l * 2, e = Math.max(0, 1 - Math.abs(x) ** 4.5) * Math.max(0, 1 - Math.abs(z) ** 7), n = Math.sin(x * 5 + z * 9) * .010 + Math.sin(z * 17 + x * 3) * .008 + Math.sin(x * 13 - z * 5) * .006; p.setY(i, flat ? .035 + .03 * e * (1 + Math.sin(z * 6 + x * 2)) + n : h * e * (1 - .16 * (z + 1) * .5) + n * 1.4 + .006); if (flat) p.setX(i, p.getX(i) + (z < -.1 ? (-.1 - z) * .34 : 0)); } g.computeVertexNormals(); return g; };
 // 手上的燈籠：掛在一根短桿上，桿子從右下角伸出來
