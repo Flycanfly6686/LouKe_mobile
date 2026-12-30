@@ -20,10 +20,15 @@
   function unlock() {
     wake();
     if (unlocked) return; unlocked = true;
+    if (!/iP(hone|ad|od)/.test(navigator.userAgent) && !(navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) return;   // 只有 iPhone、iPad 需要
     try {
       const a = document.createElement("audio");
       a.setAttribute("x-webkit-airplay", "deny"); a.preload = "auto"; a.loop = true; a.volume = 0.01;
-      a.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+      // 一秒的無聲檔。長度不能是 0：循環播放 0 秒的聲音，瀏覽器會每秒重播上萬次，整個分頁卡住
+      const n = 8000, b = new Uint8Array(44 + n).fill(128), v = new DataView(b.buffer), w = (o, t) => [...t].forEach((c, i) => { b[o + i] = c.charCodeAt(0); });
+      w(0, "RIFF"); v.setUint32(4, 36 + n, true); w(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, n, true); v.setUint32(28, n, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, "data"); v.setUint32(40, n, true);
+      a.src = URL.createObjectURL(new Blob([b], { type: "audio/wav" }));
       a.play().catch(() => {});
     } catch (e) {}
   }
