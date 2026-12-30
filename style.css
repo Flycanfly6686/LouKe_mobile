@@ -60,6 +60,11 @@ button.ghost:hover { color: var(--teal); border-color: var(--teal); }
 #speaker { font-size: 1.05em; color: var(--teal-dim); margin-bottom: .3em; letter-spacing: .1em; min-height: 1.2em; }
 #text { font-size: 1.3em; line-height: 1.75; color: #d6efe8; min-height: 3.5em; white-space: pre-line; }
 #text .blood { color: var(--blood); }
+/* 排版：一行一個 .ln；置中的句子平均分行，其他的不留孤零零的一兩個字 */
+.ln { display: block; text-wrap: pretty; }
+.hid { opacity: 0; }
+#narration .ln, #confirm .ln, #toast div { text-wrap: balance; }
+#panel p, #panel li, #panel .ds, #coach p { text-wrap: pretty; }
 #actions { display: flex; flex-wrap: wrap; gap: .5em; margin-top: .7em; }
 #actions button { font-size: 1em; padding: .35em 1em; color: var(--teal); background: rgba(10, 40, 36, .7); border: 1px solid var(--teal-line); }
 #actions button:hover:not(:disabled) { background: rgba(30, 90, 80, .8); border-color: var(--teal); }

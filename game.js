@@ -71,20 +71,45 @@
 
   // ---------- 文字 ----------
   let typer = null, waiter = null, idle = false, waitingSay = 0;   // waitingSay：有對話在等玩家點下一句
+  // 排版：句尾四個字黏在一起（插入看不見的 U+2060），最後一行就不會只剩一兩個字
+  const GJ = "\u2060", glue = t => t.length > 12 ? t.slice(0, -4) + [...t.slice(-4)].join(GJ) : t;
+  const glueAt = (l, m) => l.length > 12 && m > l.length - 4 ? l.length - 4 + (m - l.length + 4) * 2 - 1 : m;
+  // 整段先排好，還沒輪到的字先藏著，字才不會一邊出現一邊換行。一行一個 .ln；回傳 show(顯示到第幾個字)
+  function layText(el, t) {
+    const L = t.split("\n").map(l => {
+      const d = document.createElement("span"), a = document.createElement("span"), b = document.createElement("span"), g = glue(l);
+      d.className = "ln"; b.className = "hid"; b.textContent = g || "\u00a0"; d.append(a, b); return { d, a, b, l, g };
+    });
+    el.replaceChildren(...L.map(x => x.d));
+    let k = 0, off = 0;
+    return n => {
+      while (k < L.length) {
+        const { a, b, l, g } = L[k], m = n - off;
+        if (m < l.length) { const c = glueAt(l, Math.max(0, m)); a.textContent = g.slice(0, c); b.textContent = g.slice(c); return; }
+        a.textContent = g || "\u00a0"; b.textContent = ""; off += l.length + 1; k++;
+      }
+    };
+  }
+  // 面板裡已經排好的 HTML：每一段（或 <br> 前）的句尾也黏起來
+  function tidyText(root) {
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), l = [];
+    while (w.nextNode()) l.push(w.currentNode);
+    l.forEach(n => { if ((!n.nextSibling || n.nextSibling.nodeName === "BR") && n.data.length > 12 && !n.data.includes(GJ) && /[\u4e00-\u9fff]/.test(n.data.slice(-4))) n.data = glue(n.data.trimEnd()); });
+  }
   function type(el, text, speed = 30) {
     return new Promise(res => {
-      const chars = [...text];
+      text = String(text == null ? "" : text);
       let i = 0;
       if (typer) typer.finish();       // 被新文字打斷時，讓上一段的等待也結束，避免流程卡住
-      el.textContent = "";
-      const me = { t: 0, finish() { clearTimeout(me.t); el.textContent = text; typer = null; res(); } };
+      const show = layText(el, text);
+      const me = { t: 0, finish() { clearTimeout(me.t); show(1e9); typer = null; res(); } };
       typer = me;
       const tick = () => {
         if (typer !== me) return;
-        if (i >= chars.length) { typer = null; res(); return; }
-        const c = chars[i++];
-        el.textContent += c;
-        me.t = setTimeout(tick, "，。？！…\n」".includes(c) ? speed * 6 : speed);
+        if (i >= text.length) { show(1e9); typer = null; res(); return; }
+        const c = text[i++];
+        show(i);
+        me.t = setTimeout(tick, "，。？！…\n".includes(c) ? speed * 6 : speed);
       };
       tick();
     });
@@ -231,7 +256,7 @@
     const steps = S.coach[coachState.group];
     if (coachState.i >= steps.length) return coachEnd();
     const [, text] = steps[coachState.i], box = $("coach");
-    box.querySelector("p").textContent = condText(text);
+    box.querySelector("p").textContent = glue(condText(text));
     box.querySelector("[data-c=skip]").textContent = S.coach.skip;
     box.querySelector("[data-c=next]").textContent = coachState.i === steps.length - 1 ? S.coach.done : S.coach.next;
     box.classList.add("on");
@@ -306,7 +331,7 @@
   function openPanel(title, html, bind) {
     $("panel-title").textContent = title;
     $("panel").classList.remove("wide");
-    $("panel-body").innerHTML = html;
+    $("panel-body").innerHTML = html; tidyText($("panel-body"));
     $("panel-modal").classList.remove("hidden");
     if (bind) bind($("panel-body"));
   }
@@ -3104,10 +3129,12 @@
     document.addEventListener("keydown", close, true);
     document.body.appendChild(v);
   }
+  // 圖鑑裡沒有「誰在樓裡」：【id？在的說法｜不在的說法】一律用前一種
+  const plainCond = t => { let o; do { o = t; t = t.replace(/【[^？【】]*？([^｜【】]*)(?:｜[^【】]*)?】/g, "$1"); } while (o !== t); return t; };
   function codexDetail(id) {
     const c = codexGet(), d = S.people[id], pr = S.profiles[id] || {};
     const secret = c.secrets[id] && d.secret
-      ? `<h3 class="sub">秘　密</h3><p class="quote">${d.secret.replace(/\n/g, "<br>")}</p>`
+      ? `<h3 class="sub">秘　密</h3><p class="quote">${plainCond(d.secret).replace(/\n/g, "<br>")}</p>`
       : `<p class="journal-note">（還沒聽過${d.name}的秘密）</p>`;
     // 詳細頁用原本的青色立繪（彩色只在圖鑑列表的卡片上）；下面的按鈕切換成畫皮的模樣
     const human = `fig_${id}.png`;
@@ -4418,7 +4445,7 @@
   // ======================================================
   let confirmResolve = null;
   function confirmBox(text, yes = "確定", danger = false, no = "取消") {
-    $("confirm-text").textContent = text;
+    layText($("confirm-text"), String(text))(1e9);
     $("confirm-yes").textContent = yes;
     $("confirm-yes").classList.toggle("danger", danger);
     $("confirm-no").textContent = no;
